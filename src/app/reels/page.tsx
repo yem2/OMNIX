@@ -1,0 +1,89 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Avatar from '@/components/Avatar';
+import Icon from '@/components/Icons';
+import { api, fullName, list, media } from '@/lib/api';
+import { useRequireAuth } from '@/lib/auth';
+import { E } from '@/lib/endpoints';
+import type { Reel } from '@/lib/types';
+
+type ItemProps = { r: Reel; index: number; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; onVisible: (i: number) => void };
+
+function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps) {
+  const v = useRef<HTMLVideoElement>(null); const box = useRef<HTMLElement>(null); const tap = useRef(0);
+  const [liked, setLiked] = useState(!!r.likedByMe); const [n, setN] = useState(r.likeCount ?? 0);
+  const [paused, setPaused] = useState(false); const [pct, setPct] = useState(0); const [heart, setHeart] = useState(false);
+
+  useEffect(() => {
+    const el = v.current; if (!el) return;
+    if (active) el.play().then(() => setPaused(false)).catch(() => setPaused(true));
+    else { el.pause(); el.currentTime = 0; setPaused(false); }
+  }, [active, near]);
+  useEffect(() => { if (v.current) v.current.muted = muted; }, [muted, near]);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) onVisible(index); }, { threshold: 0.65 });
+    io.observe(el); return () => io.disconnect();
+  }, [index, onVisible]);
+
+  const like = async () => {
+    const next = !liked; setLiked(next); setN((c) => Math.max(0, c + (next ? 1 : -1)));
+    try { await api(E.reelLike(r.id), { method: next ? 'POST' : 'DELETE' }); } catch { setLiked(!next); setN((c) => Math.max(0, c + (next ? -1 : 1))); }
+  };
+  const click = () => {
+    const now = Date.now();
+    if (now - tap.current < 300) { tap.current = 0; if (!liked) like(); setHeart(true); setTimeout(() => setHeart(false), 700); return; }
+    tap.current = now;
+    setTimeout(() => {
+      if (tap.current !== now) return; tap.current = 0;
+      const el = v.current; if (!el) return;
+      if (el.paused) { el.play(); setPaused(false); } else { el.pause(); setPaused(true); }
+    }, 300);
+  };
+  const href = `/profile/${r.author?.id}`;
+  return (
+    <section ref={box} className="reel">
+      <video ref={v} src={near ? media(r.videoUrl) : undefined} poster={media(r.thumbnailUrl)} loop playsInline preload={near ? 'auto' : 'none'} onClick={click}
+        onTimeUpdate={(e) => { const el = e.currentTarget; if (el.duration) setPct((el.currentTime / el.duration) * 100); }} />
+      {paused && <div className="pp"><Icon n="play" size={64} /></div>}
+      {heart && <div className="heart"><Icon n="heart" size={110} /></div>}
+      <div className="meta"><Link href={href}><b>@{fullName(r.author)}</b></Link>{r.caption && <p>{r.caption}</p>}</div>
+      <div className="side">
+        <Link href={href}><Avatar user={r.author} size={46} /></Link>
+        <button className={liked ? 'on' : ''} onClick={like} aria-label="J’aime"><Icon n="heart" size={32} />{n}</button>
+        <span className="cnt"><Icon n="comment" size={30} />{r.commentsCount ?? 0}</span>
+      </div>
+      <i className="prog" style={{ width: pct + '%' }} />
+    </section>
+  );
+}
+
+export default function Reels() {
+  const { user } = useRequireAuth();
+  const [items, setItems] = useState<Reel[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(true);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [active, setActive] = useState(0); const [muted, setMuted] = useState(true);
+  const seed = useRef(String(Date.now()));
+
+  const load = useCallback(async (p: number) => {
+    setBusy(true);
+    try {
+      const l = list<Reel>(await api<any>(E.reels, { query: { page: p, limit: 8, seed: seed.current } }));
+      setItems((prev) => { const ids = new Set(prev.map((x) => x.id)); return [...prev, ...l.filter((x) => !ids.has(x.id))]; });
+      setMore(l.length > 0); setPage(p);
+    } catch (e: any) { setErr(e.message); setMore(false); }
+    setBusy(false);
+  }, []);
+  useEffect(() => { if (user) load(1); }, [user, load]);
+  useEffect(() => { if (more && !busy && items.length > 0 && active >= items.length - 3) load(page + 1); }, [active, items.length, more, busy, page, load]);
+  const onVisible = useCallback((i: number) => setActive(i), []);
+
+  if (!user) return null;
+  return (
+    <div className="tt">
+      <button className="mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Activer le son' : 'Couper le son'}><Icon n={muted ? 'mute' : 'volume'} size={20} /></button>
+      {items.map((r, i) => <Item key={r.id} r={r} index={i} active={i === active} near={Math.abs(i - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} />)}
+      {items.length === 0 && <div className="empty">{err || (busy ? 'Chargement…' : 'Aucun reel pour le moment.')}</div>}
+    </div>
+  );
+}

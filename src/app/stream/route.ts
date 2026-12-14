@@ -1,0 +1,60 @@
+import { NextRequest } from 'next/server';
+import { assertPublic } from '@/lib/ssrf';
+import { signedPath, verify } from '@/lib/sign';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+async function open(start: string, headers: Record<string, string>, signal: AbortSignal) {
+  let u = start;
+  for (let i = 0; i < 4; i++) {
+    await assertPublic(u);
+    const r = await fetch(u, { headers, redirect: 'manual', signal });
+    const loc = r.headers.get('location');
+    if (r.status >= 300 && r.status < 400 && loc) { u = new URL(loc, u).toString(); continue; }
+    return { r, url: u };
+  }
+  throw new Error('trop de redirections');
+}
+
+function rewrite(text: string, base: string) {
+  const abs = (x: string) => signedPath(new URL(x, base).toString());
+  return text.split('\n').map((line) => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, x) => `URI="${abs(x)}"`);
+    return abs(t);
+  }).join('\n');
+}
+
+/** Relais de flux : récupère l'URL signée côté serveur et, pour les playlists HLS, réécrit les liens. */
+export async function GET(req: NextRequest) {
+  const p = req.nextUrl.searchParams;
+  const u = p.get('u') || '';
+  if (!verify(u, p.get('e') || '', p.get('s') || '')) return new Response('forbidden', { status: 403 });
+
+  const ctrl = new AbortController();
+  req.signal.addEventListener('abort', () => ctrl.abort());
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  const h: Record<string, string> = { 'User-Agent': 'Mozilla/5.0 (compatible; OMNIX)' };
+  const range = req.headers.get('range'); if (range) h.Range = range;
+
+  let res: { r: Response; url: string };
+  try { res = await open(u, h, ctrl.signal); }
+  catch (e: any) { clearTimeout(timer); return new Response('upstream: ' + (e.message || 'erreur'), { status: 502 }); }
+  clearTimeout(timer);
+
+  const { r, url } = res;
+  const ct = r.headers.get('content-type') || '';
+  if (r.ok && (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url))) {
+    const text = await r.text();
+    if (text.trimStart().startsWith('#EXTM3U'))
+      return new Response(rewrite(text, url), { headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' } });
+    return new Response(text, { status: r.status, headers: { 'Content-Type': ct || 'text/plain' } });
+  }
+  const out = new Headers({ 'Cache-Control': 'no-store' });
+  for (const k of ['content-type', 'content-range', 'accept-ranges']) { const v = r.headers.get(k); if (v) out.set(k, v); }
+  if (!r.headers.get('content-encoding')) { const len = r.headers.get('content-length'); if (len) out.set('content-length', len); }
+  return new Response(r.body, { status: r.status, headers: out });
+}
