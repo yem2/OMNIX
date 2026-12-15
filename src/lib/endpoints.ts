@@ -25,6 +25,7 @@ export const E = {
   totpStatus: 'auth/me-totp/status', totpSetup: 'auth/me-totp/setup', totpVerify: 'auth/me-totp/verify', totpDisable: 'auth/me-totp/disable',
   dataExport: 'users/me/data-export', deletion: 'users/me/deletion-request', // GET / POST / DELETE
   tvChannels: 'tv/live/channels', tvResolve: 'tv/live/resolve',       // GET ?group -> {items:[{name,group,logo,playUrl}]} | POST {playUrl,quality} -> {url}
+  suggestions: 'users/suggestions',
   notifications: 'notifications',                       // GET ?page&limit
   readAll: 'notifications/read-all',                    // PATCH
 };

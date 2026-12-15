@@ -5,6 +5,7 @@ import Avatar from '@/components/Avatar';
 import Icon from '@/components/Icons';
 import PostCard from '@/components/PostCard';
 import Stories from '@/components/Stories';
+import Suggestions from '@/components/Suggestions';
 import { api, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
@@ -37,15 +38,22 @@ export default function Feed() {
   // Actualisation continue : nouvelles publications toutes les 45 s, rafraîchissement complet au retour dans l'app
   useEffect(() => {
     if (!user) return;
+    const nearTop = () => window.scrollY < 250;
     const poll = async () => {
       if (document.visibilityState !== 'visible') return;
-      try { const l = list<Post>(await fetchPage()); setFresh(l.filter((p) => !ids.current.has(p.id))); } catch {}
+      try {
+        const l = list<Post>(await fetchPage()); const nu = l.filter((p) => !ids.current.has(p.id));
+        if (!nu.length) return;
+        if (nearTop()) { setPosts((p) => merge(nu, p)); setFresh([]); } else setFresh(nu);   // en haut : mise à jour directe, sinon bouton
+      } catch {}
     };
-    const t = setInterval(poll, 45000);
+    const t = setInterval(poll, 30000);
+    // Toutes les 5 min, si on est en haut de page : nouveau tirage du fil (le contenu change)
+    const r = setInterval(() => { if (document.visibilityState === 'visible' && nearTop() && Date.now() - last.current > 300000) refresh(); }, 60000);
     const vis = () => { if (document.visibilityState === 'visible' && Date.now() - last.current > 120000) refresh(); };
     const ev = () => refresh();
     document.addEventListener('visibilitychange', vis); window.addEventListener('omnix:refresh', ev);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('omnix:refresh', ev); };
+    return () => { clearInterval(t); clearInterval(r); document.removeEventListener('visibilitychange', vis); window.removeEventListener('omnix:refresh', ev); };
   }, [user, refresh]);
   // Tirer vers le bas pour actualiser
   useEffect(() => {
@@ -72,7 +80,7 @@ export default function Feed() {
         </div>
       </section>
       <Stories key={tick} />
-      {posts.map((p) => <PostCard key={p.id} post={p} />)}
+      {posts.map((p, i) => <div key={p.id}><PostCard post={p} />{i === 1 && <Suggestions />}</div>)}
       {err && <p className="err muted">{err}</p>}
       {!busy && !err && posts.length === 0 && <p className="muted">Aucune publication pour le moment.</p>}
       {more && <p style={{ textAlign: 'center' }}><button className="btn ghost" disabled={busy} onClick={() => load(cursor)}>{busy ? 'Chargement…' : 'Voir plus'}</button></p>}

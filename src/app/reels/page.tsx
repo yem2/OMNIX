@@ -63,7 +63,7 @@ export default function Reels() {
   const { user } = useRequireAuth();
   const [items, setItems] = useState<Reel[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(true);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [active, setActive] = useState(0); const [muted, setMuted] = useState(true);
-  const seed = useRef(String(Date.now()));
+  const seed = useRef(String(Date.now())); const box = useRef<HTMLDivElement>(null); const last = useRef(Date.now());
 
   const load = useCallback(async (p: number) => {
     setBusy(true);
@@ -77,10 +77,22 @@ export default function Reels() {
   useEffect(() => { if (user) load(1); }, [user, load]);
   useEffect(() => { if (more && !busy && items.length > 0 && active >= items.length - 3) load(page + 1); }, [active, items.length, more, busy, page, load]);
   const onVisible = useCallback((i: number) => setActive(i), []);
+  // Actualisation automatique : nouveau tirage au retour dans l'app (2 min) et toutes les 3 min si on est au début
+  const reload = useCallback(() => {
+    seed.current = String(Date.now()); last.current = Date.now();
+    setItems([]); setActive(0); setPage(0); setMore(true); setErr(''); box.current?.scrollTo({ top: 0 }); load(1);
+  }, [load]);
+  useEffect(() => {
+    if (!user) return;
+    const vis = () => { if (document.visibilityState === 'visible' && Date.now() - last.current > 120000) reload(); };
+    const t = setInterval(() => { if (document.visibilityState === 'visible' && active <= 1 && Date.now() - last.current > 180000) reload(); }, 30000);
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [user, active, reload]);
 
   if (!user) return null;
   return (
-    <div className="tt">
+    <div className="tt" ref={box}>
       <button className="mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Activer le son' : 'Couper le son'}><Icon n={muted ? 'mute' : 'volume'} size={20} /></button>
       {items.map((r, i) => <Item key={r.id} r={r} index={i} active={i === active} near={Math.abs(i - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} />)}
       {items.length === 0 && <div className="empty">{err || (busy ? 'Chargement…' : 'Aucun reel pour le moment.')}</div>}
