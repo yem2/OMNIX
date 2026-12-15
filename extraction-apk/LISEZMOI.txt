@@ -1,0 +1,11 @@
+Extraction des chaînes de base.apk (Uniespace, package space.unie.app)
+
+res/values*/strings.xml  : chaînes, string-array et plurals reconstruits, un dossier par langue (88 dossiers).
+                           values/ = langue par défaut (français). values-b+sr+Latn = serbe latin.
+strings_resources_all.tsv: toutes les chaînes de ressources (type, nom, langue, valeur), séparées par tabulation.
+dex_all_strings.txt      : chaînes du code, nettoyées (sans doublons ni données binaires).
+dex_urls.txt             : URL trouvées dans le code.
+dex_endpoints_paths.txt  : chemins de type /api/... trouvés dans le code.
+dex_app_classes.txt      : classes hors bibliothèques connues (beaucoup sont obfusquées).
+
+Encodage UTF-8, émojis inclus. Les styles de texte (gras, liens) ne sont pas restitués.
