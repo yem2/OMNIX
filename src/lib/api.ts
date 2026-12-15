@@ -1,3 +1,5 @@
+import { getLocale } from './i18n';
+
 const BASE = '/api/';
 const LEGACY = /unie\s?space/gi;
 /** Remplace l'ancien nom de marque dans tous les textes affichables (les URL et domaines restent intacts). */
@@ -34,7 +36,7 @@ type Opts = { method?: string; body?: unknown; query?: Record<string, string | n
 export async function api<T = any>(path: string, opts: Opts = {}, retry = true): Promise<T> {
   const q = Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]);
   const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
   const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary

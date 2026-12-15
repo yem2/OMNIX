@@ -20,6 +20,8 @@ const THEME = "try{var t=localStorage.getItem('omnix.theme');if(t)document.docum
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
+    // lang="fr" par défaut ; src/lib/i18n.ts bascule le texte applicatif (pas cet attribut,
+    // fixé au rendu serveur) selon la langue choisie — voir I18nProvider dans Providers.tsx
     <html lang="fr" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME }} />

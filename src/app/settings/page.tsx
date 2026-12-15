@@ -6,6 +6,9 @@ import { api, fullName, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import type { User } from '@/lib/types';
+import { SUPPORTED, useI18n } from '@/lib/i18n';
+import { currentPushState, enablePush, pushSupported, type PushState } from '@/lib/firebase';
+import { useRealtimeStatus } from '@/lib/realtime';
 
 function useMsg() {
   const [m, setM] = useState<{ ok: boolean; t: string } | null>(null);
@@ -104,6 +107,36 @@ function Data() {
   );
 }
 
+const LOCALE_LABEL: Record<string, string> = { fr: 'Français', en: 'English', es: 'Español', pt: 'Português', ar: 'العربية' };
+
+function Language() {
+  const { locale, setLocale } = useI18n();
+  const status = useRealtimeStatus();
+  return (
+    <section className="card"><h2>Langue & temps réel</h2>
+      <label className="row"><span style={{ flex: 1 }}>Langue de l'app</span>
+        <select value={locale} onChange={(e) => setLocale(e.target.value as any)}>
+          {SUPPORTED.map((l) => <option key={l} value={l}>{LOCALE_LABEL[l]}</option>)}
+        </select>
+      </label>
+      <small className="muted">Connexion temps réel : {status === 'live' ? 'en direct 🟢' : status === 'connecting' ? 'connexion…' : 'hors ligne'}</small>
+    </section>
+  );
+}
+
+function Push() {
+  const [state, setState] = useState<PushState>('unsupported');
+  useEffect(() => { setState(currentPushState()); }, []);
+  if (!pushSupported()) return null;
+  return (
+    <section className="card"><h2>Notifications push</h2>
+      {state === 'enabled' ? <p className="muted">Activées ✅</p>
+        : <button className="btn ghost" onClick={() => enablePush().then(setState)}>Activer les notifications push</button>}
+      {state === 'denied' && <small className="err">Bloquées par le navigateur — à réactiver dans ses réglages.</small>}
+    </section>
+  );
+}
+
 export default function Settings() {
   const { user, reload } = useRequireAuth();
   if (!user) return <p className="muted">Chargement…</p>;
@@ -115,6 +148,8 @@ export default function Settings() {
       <Toggles title="Confidentialité" path={E.privacy} items={[['showEmail', 'Afficher mon e-mail'], ['showPhone', 'Afficher mon téléphone'], ['showCity', 'Afficher ma ville'], ['showBirthYear', 'Afficher mon année de naissance'], ['showFollowers', 'Afficher mes abonnés'], ['showFollowing', 'Afficher mes abonnements'], ['showRelationship', 'Afficher ma situation amoureuse'], ['showWork', 'Afficher mon travail']]} />
       <Toggles title="Messages" path={E.messaging} items={[['showOnlineStatus', 'Statut en ligne'], ['readReceiptsEnabled', 'Accusés de lecture'], ['notifyMessages', 'Notifications de messages']]} />
       <Toggles title="Notifications" path={E.notifPrefs} items={[['notifyLikes', 'J’aime'], ['notifyComments', 'Commentaires'], ['notifyMentions', 'Mentions'], ['notifyReposts', 'Republications'], ['notifyTags', 'Identifications']]} />
+      <Language />
+      <Push />
       <Blocked />
       <Data />
     </>
