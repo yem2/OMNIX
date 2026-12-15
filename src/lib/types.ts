@@ -1,8 +1,9 @@
 export interface User { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; coverUrl?: string | null; bio?: string; verified?: boolean; official?: boolean; premium?: boolean; followersCount?: number; followingCount?: number; followedByMe?: boolean; isFollowing?: boolean; city?: string; country?: string }
-export interface Post { id: string; author: User; content?: string; imageUrl?: string | null; videoUrl?: string | null; thumbnailUrl?: string | null; createdAt: string; likeCount: number; likedByMe?: boolean; commentCount: number; repostCount?: number }
+export interface Post { id: string; author: User; content?: string; imageUrl?: string | null; videoUrl?: string | null; thumbnailUrl?: string | null; createdAt: string; likeCount: number; likedByMe?: boolean; commentCount: number; repostCount?: number; savedByMe?: boolean }
 export interface Conversation { id: string; isGroup?: boolean; name?: string | null; photoUrl?: string | null; otherUser?: User | null; participants?: User[]; lastMessage?: { content?: string; senderId?: string; createdAt?: string; attachmentMime?: string | null } | null; unreadCount?: number; pinned?: boolean; updatedAt?: string }
 export interface Message { id: string; content?: string; senderId?: string; sender?: User; createdAt: string; attachmentUrl?: string | null; attachmentMime?: string | null; replyToId?: string | null }
 export interface Reel { id: string; author: User; caption?: string; videoUrl: string; thumbnailUrl?: string | null; likeCount: number; likedByMe?: boolean; commentsCount?: number; viewCount?: number }
 export interface Notif { id: string; type: string; message?: string; read?: boolean; createdAt: string; actor?: User | null; postId?: string | null; reelId?: string | null }
 export interface Story { id: string; author: User; createdAt: string; expiresAt?: string; mediaType?: string; mediaUrl: string; viewed?: boolean }
 export interface StoryGroup { author: User; hasUnseen?: boolean; stories: Story[] }
+export interface Comment { id: string; author?: User; user?: User; content: string; createdAt: string; likeCount?: number; likedByMe?: boolean }

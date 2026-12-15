@@ -2,14 +2,21 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ago, api, fullName, handle, media } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import type { Post } from '@/lib/types';
 import Avatar from './Avatar';
+import Comments from './Comments';
 import Icon from './Icons';
+import RichText from './RichText';
+import { reportItem } from './report';
 
-export default function PostCard({ post }: { post: Post }) {
+export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: (id: string) => void }) {
+  const { user } = useAuth();
   const [liked, setLiked] = useState(!!post.likedByMe);
   const [n, setN] = useState(post.likeCount ?? 0);
+  const [saved, setSaved] = useState(!!post.savedByMe);
+  const [nc, setNc] = useState(post.commentCount ?? 0); const [open, setOpen] = useState(false); const [gone, setGone] = useState(false);
   const [menu, setMenu] = useState(false); const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -21,8 +28,21 @@ export default function PostCard({ post }: { post: Post }) {
     try { const r = await api<any>(E.postLike(post.id), { method: next ? 'POST' : 'DELETE' }); if (typeof r?.likeCount === 'number') setN(r.likeCount); }
     catch { setLiked(!next); setN((c) => Math.max(0, c + (next ? -1 : 1))); }
   };
+  const save = async () => {
+    const next = !saved; setSaved(next); setMenu(false);
+    try { await api(E.postSave(post.id), { method: next ? 'POST' : 'DELETE' }); } catch { setSaved(!next); }
+  };
+  const del = async () => {
+    setMenu(false); if (!confirm('Supprimer cette publication ?')) return;
+    try { await api(E.post(post.id), { method: 'DELETE' }); setGone(true); onDeleted?.(post.id); } catch (e: any) { alert(e.message); }
+  };
+  const share = async () => {
+    const url = `${location.origin}/profile/${post.author?.id}`; setMenu(false);
+    try { if (navigator.share) await navigator.share({ text: post.content ?? '', url }); else { await navigator.clipboard.writeText(url); alert('Lien copié'); } } catch {}
+  };
   const copy = () => { navigator.clipboard?.writeText(post.content ?? '').catch(() => {}); setMenu(false); };
-  const href = `/profile/${post.author?.id}`;
+  const href = `/profile/${post.author?.id}`; const mine = !!user && post.author?.id === user.id;
+  if (gone) return null;
   return (
     <article className="card post">
       <div className="hd row">
@@ -30,17 +50,28 @@ export default function PostCard({ post }: { post: Post }) {
         <div><Link href={href}><b>{fullName(post.author)}</b>{post.author?.verified && <i className="vf">✓</i>}</Link><small>{handle(post.author)} · {ago(post.createdAt)}</small></div>
         <div className="more" ref={box}>
           <button className="more3" aria-label="Plus d’options" onClick={() => setMenu((m) => !m)}>•••</button>
-          {menu && <div className="pop"><Link href={href} onClick={() => setMenu(false)}>Voir le profil</Link>{post.content && <button onClick={copy}>Copier le texte</button>}</div>}
+          {menu && <div className="pop">
+            <Link href={href} onClick={() => setMenu(false)}>Voir le profil</Link>
+            <button onClick={save}>{saved ? 'Retirer des enregistrés' : 'Enregistrer'}</button>
+            <button onClick={share}>Partager</button>
+            {post.content && <button onClick={copy}>Copier le texte</button>}
+            {mine ? <button onClick={del}>Supprimer</button> : <button onClick={() => { setMenu(false); reportItem('post', post.id); }}>Signaler</button>}
+          </div>}
         </div>
       </div>
-      {post.content && <p>{post.content}</p>}
+      {post.content && <p><RichText text={post.content} /></p>}
       {post.videoUrl ? <video className="media" src={media(post.videoUrl)} poster={media(post.thumbnailUrl)} controls playsInline preload="metadata" />
         : post.imageUrl ? <img className="media" src={media(post.imageUrl)} alt="" loading="lazy" /> : null}
       <div className="counts">
         <span>{n > 0 && <><span className="lk"><Icon n="like" size={11} /></span> {n}</>}</span>
-        <span>{post.commentCount ?? 0} commentaire{(post.commentCount ?? 0) > 1 ? 's' : ''}</span>
+        <span>{nc} commentaire{nc > 1 ? 's' : ''}</span>
       </div>
-      <div className="bar2"><button className={liked ? 'on' : ''} onClick={like}><Icon n="like" size={20} /> J’aime</button></div>
+      <div className="bar2">
+        <button className={liked ? 'on' : ''} onClick={like}><Icon n="like" size={20} /> J’aime</button>
+        <button className={open ? 'on' : ''} onClick={() => setOpen((o) => !o)}><Icon n="comment" size={20} /> Commenter</button>
+        <button className={saved ? 'on' : ''} onClick={save}><Icon n="bookmark" size={20} /> {saved ? 'Enregistré' : 'Enregistrer'}</button>
+      </div>
+      {open && <Comments kind="post" id={post.id} onCount={setNc} />}
     </article>
   );
 }

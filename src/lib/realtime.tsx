@@ -21,11 +21,12 @@ class Realtime {
 
   async connect() {
     const token = session.access();
-    if (!token || this.socket) return;
-    const { io } = await import('socket.io-client');
     const url = process.env.NEXT_PUBLIC_REALTIME_URL || '';
+    // Sans URL configurée, on ne se connecte pas : Vercel n'héberge pas de WebSocket, la tentative sur le même domaine échouerait en boucle.
+    if (!token || !url || this.socket) return;
+    const { io } = await import('socket.io-client');
     this.setStatus('connecting');
-    this.socket = io(url, { path: '/socket.io', transports: ['websocket'], auth: { token } });
+    this.socket = io(url, { path: '/socket.io', transports: ['websocket'], auth: { token }, reconnectionAttempts: 5, reconnectionDelayMax: 30000 });
     this.socket.on('connect', () => this.setStatus('live'));
     this.socket.on('disconnect', () => this.setStatus('offline'));
     this.socket.on('connect_error', () => this.setStatus('offline'));

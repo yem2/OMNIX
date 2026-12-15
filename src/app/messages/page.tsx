@@ -1,27 +1,62 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Avatar from '@/components/Avatar';
+import Icon from '@/components/Icons';
 import { ago, api, fullName, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
-import type { Conversation } from '@/lib/types';
+import type { Conversation, User } from '@/lib/types';
+
+type Tab = 'chats' | 'requests' | 'archived';
+const SRC: Record<Tab, string> = { chats: E.conversations, requests: E.msgRequests, archived: E.msgArchived };
+
+function NewGroup({ me, onClose, onDone }: { me: User; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(''); const [q, setQ] = useState(''); const [found, setFound] = useState<User[]>([]); const [sel, setSel] = useState<User[]>([]); const [err, setErr] = useState('');
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    const t = setTimeout(() => api<any>(E.searchUsers, { query: { q: q.trim() } }).then((r) => setFound(list<User>(r?.users ?? r).filter((u) => u.id !== me.id))).catch(() => {}), 300);
+    return () => clearTimeout(t);
+  }, [q, me.id]);
+  const create = async () => {
+    setErr('');
+    try { await api(E.newGroup, { body: { name: name.trim(), memberIds: sel.map((u) => u.id) } }); onDone(); } catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()}>
+      <h2>Nouveau groupe</h2>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du groupe" maxLength={60} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher des membres…" />
+      <div className="chips">{sel.map((u) => <button key={u.id} className="on" onClick={() => setSel((l) => l.filter((x) => x.id !== u.id))}>{fullName(u)} ✕</button>)}</div>
+      {found.filter((u) => !sel.some((s) => s.id === u.id)).slice(0, 6).map((u) => <button key={u.id} className="row" style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit' }} onClick={() => { setSel((l) => [...l, u]); setQ(''); }}><Avatar user={u} size={34} /><b>{fullName(u)}</b></button>)}
+      {err && <p className="err muted">{err}</p>}
+      <button className="btn" disabled={!name.trim() || sel.length < 1} onClick={create}>Créer le groupe</button>
+    </div></div>
+  );
+}
 
 export default function Messages() {
   const { user } = useRequireAuth();
-  const [items, setItems] = useState<Conversation[] | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    if (!user) return;
-    const go = () => api<any>(E.conversations).then((r) => setItems(list<Conversation>(r))).catch((e) => setErr(e.message));
-    go(); const t = setInterval(go, 10000); return () => clearInterval(t);
-  }, [user]);
+  const [tab, setTab] = useState<Tab>('chats'); const [items, setItems] = useState<Conversation[] | null>(null); const [err, setErr] = useState(''); const [grp, setGrp] = useState(false);
+  const go = useCallback(() => api<any>(SRC[tab]).then((r) => { setItems(list<Conversation>(r)); setErr(''); }).catch((e) => { setErr(e.message); setItems((i) => i ?? []); }), [tab]);
+  useEffect(() => { if (!user) return; setItems(null); go(); const t = setInterval(go, 10000); return () => clearInterval(t); }, [user, go]);
+  const act = async (e: React.MouseEvent, c: Conversation, what: 'pin' | 'archive' | 'read' | 'unread') => {
+    e.preventDefault(); e.stopPropagation();
+    const url = { pin: E.convPin, archive: E.convArchive, read: E.convRead, unread: E.convUnread }[what](c.id);
+    const del = (what === 'pin' && c.pinned) || (what === 'archive' && tab === 'archived');
+    try { await api(url, { method: del ? 'DELETE' : 'POST' }); go(); } catch (er: any) { setErr(er.message); }
+  };
   return (
     <>
-      <h1>Messages</h1>
+      <div className="row" style={{ justifyContent: 'space-between' }}><h1>Messages</h1><button className="btn ghost" onClick={() => setGrp(true)}><Icon n="users" size={18} /> Groupe</button></div>
+      <div className="tabs" style={{ marginBottom: 8 }}>
+        <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Discussions</button>
+        <button className={tab === 'requests' ? 'on' : ''} onClick={() => setTab('requests')}>Demandes</button>
+        <button className={tab === 'archived' ? 'on' : ''} onClick={() => setTab('archived')}>Archivées</button>
+      </div>
       {err && <p className="err muted">{err}</p>}
       {items === null && !err && <p className="muted">Chargement…</p>}
-      {items?.length === 0 && <p className="muted">Aucune conversation.</p>}
+      {items?.length === 0 && <p className="muted">{tab === 'requests' ? 'Aucune demande de message.' : tab === 'archived' ? 'Aucune discussion archivée.' : 'Aucune conversation.'}</p>}
       {items?.map((c) => {
         const o = c.otherUser ?? c.participants?.find((p) => p.id !== user?.id);
         const title = c.isGroup ? c.name || 'Groupe' : fullName(o);
@@ -30,13 +65,21 @@ export default function Messages() {
           <Link key={c.id} href={`/messages/${c.id}`} className="card row">
             <Avatar user={c.isGroup ? { firstName: title, avatarUrl: c.photoUrl } : o} size={48} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <b>{title}</b>
-              <small style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.lastMessage?.content || ''}</small>
+              <b>{c.pinned && <Icon n="pin" size={13} />} {title}</b>
+              <small style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.lastMessage?.content || (c.lastMessage?.attachmentMime ? '📎 Pièce jointe' : '')}</small>
             </div>
-            <div style={{ textAlign: 'right' }}><small>{ago(c.lastMessage?.createdAt ?? c.updatedAt)}</small>{!!c.unreadCount && <b className="err">●&nbsp;{c.unreadCount}</b>}</div>
+            <div style={{ textAlign: 'right' }}>
+              <small>{ago(c.lastMessage?.createdAt ?? c.updatedAt)}</small>{!!c.unreadCount && <b className="err">●&nbsp;{c.unreadCount}</b>}
+              {tab !== 'requests' && <div className="conv-acts">
+                <button aria-label="Épingler" title="Épingler" onClick={(e) => act(e, c, 'pin')}><Icon n="pin" size={16} /></button>
+                <button aria-label="Archiver" title={tab === 'archived' ? 'Désarchiver' : 'Archiver'} onClick={(e) => act(e, c, 'archive')}><Icon n="archive" size={16} /></button>
+                <button aria-label="Lu / non lu" title={c.unreadCount ? 'Marquer comme lu' : 'Marquer comme non lu'} onClick={(e) => act(e, c, c.unreadCount ? 'read' : 'unread')}><Icon n="eye" size={16} /></button>
+              </div>}
+            </div>
           </Link>
         );
       })}
+      {grp && user && <NewGroup me={user} onClose={() => setGrp(false)} onDone={() => { setGrp(false); setTab('chats'); go(); }} />}
     </>
   );
 }

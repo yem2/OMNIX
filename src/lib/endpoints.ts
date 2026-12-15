@@ -28,4 +28,31 @@ export const E = {
   suggestions: 'users/suggestions',
   notifications: 'notifications',                       // GET ?page&limit
   readAll: 'notifications/read-all',                    // PATCH
+  // --- Ajouts (chemins vérifiés dans le dex ; « ? » = verbe ou champs déduits) ---
+  post: (id: string) => `posts/${id}`,                  // DELETE
+  postComments: (id: string) => `posts/${id}/comments`, // ? GET ?page&limit | POST {content}
+  postSave: (id: string) => `posts/${id}/save`,         // ? POST / DELETE
+  postsSaved: 'posts/saved', postsLiked: 'posts/liked', // GET ?page&limit
+  comment: (id: string) => `comments/${id}`,            // DELETE
+  commentLike: (id: string) => `comments/${id}/like`,   // POST / DELETE
+  commentReport: (id: string) => `comments/${id}/report`,
+  report: (kind: string, id: string) => `report/${kind}/${id}`, // ? POST {reason}
+  searchUsers: 'search/users',                          // GET ?q
+  hashtag: (t: string) => `hashtags/${encodeURIComponent(t)}`, // GET ?page&limit
+  reelComments: (id: string) => `reels/${id}/comments`, // GET | POST {content}
+  reelSave: (id: string) => `reels/${id}/save`, reelRepost: (id: string) => `reels/${id}/repost`, reelView: (id: string) => `reels/${id}/view`,
+  unreadCount: 'messages/unread-count',
+  msgRequests: 'messages/requests', msgArchived: 'messages/conversations/archived',
+  newGroup: 'messages/conversations/group',             // ? POST {name, memberIds}
+  convPin: (id: string) => `messages/conversations/${id}/pin`, convArchive: (id: string) => `messages/conversations/${id}/archive`,
+  convRead: (id: string) => `messages/conversations/${id}/read`, convUnread: (id: string) => `messages/conversations/${id}/unread`,
+  convAccept: (id: string) => `messages/conversations/${id}/request/accept`, convDecline: (id: string) => `messages/conversations/${id}/request/decline`,
+  convEphemeral: (id: string) => `messages/conversations/${id}/ephemeral`, // ? PUT {seconds}
+  convGroupName: (id: string) => `messages/conversations/${id}/group/name`, // ? PATCH {name}
+  convLeave: (id: string) => `messages/conversations/${id}/group/leave`,    // ? POST
+  heartbeat: 'users/me/heartbeat',                      // ? POST
+  visitors: 'users/me/visitors', activity: 'users/me/activity', links: 'users/me/links',
+  certStatus: 'users/me/certification-status', certRequest: 'users/me/certification-request',
+  supportOpen: 'support/thread/open', supportMessages: 'support/thread/messages', supportAttachment: 'support/thread/attachment',
+  notifRead: (id: string) => `notifications/${id}/read`,
 };

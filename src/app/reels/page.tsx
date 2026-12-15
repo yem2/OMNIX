@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Avatar from '@/components/Avatar';
+import Comments from '@/components/Comments';
 import Icon from '@/components/Icons';
 import { api, fullName, list, media } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
@@ -13,10 +14,12 @@ type ItemProps = { r: Reel; index: number; active: boolean; near: boolean; muted
 function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps) {
   const v = useRef<HTMLVideoElement>(null); const box = useRef<HTMLElement>(null); const tap = useRef(0);
   const [liked, setLiked] = useState(!!r.likedByMe); const [n, setN] = useState(r.likeCount ?? 0);
+  const [saved, setSaved] = useState(false); const [reposted, setReposted] = useState(false); const [cmt, setCmt] = useState(false); const [nc, setNc] = useState(r.commentsCount ?? 0);
   const [paused, setPaused] = useState(false); const [pct, setPct] = useState(0); const [heart, setHeart] = useState(false);
 
   useEffect(() => {
     const el = v.current; if (!el) return;
+    if (active) api(E.reelView(r.id), { body: {} }).catch(() => {});
     if (active) el.play().then(() => setPaused(false)).catch(() => setPaused(true));
     else { el.pause(); el.currentTime = 0; setPaused(false); }
   }, [active, near]);
@@ -31,6 +34,8 @@ function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps)
     const next = !liked; setLiked(next); setN((c) => Math.max(0, c + (next ? 1 : -1)));
     try { await api(E.reelLike(r.id), { method: next ? 'POST' : 'DELETE' }); } catch { setLiked(!next); setN((c) => Math.max(0, c + (next ? -1 : 1))); }
   };
+  const save = async () => { const n2 = !saved; setSaved(n2); try { await api(E.reelSave(r.id), { method: n2 ? 'POST' : 'DELETE' }); } catch { setSaved(!n2); } };
+  const repost = async () => { const n2 = !reposted; setReposted(n2); try { await api(E.reelRepost(r.id), { method: n2 ? 'POST' : 'DELETE' }); } catch { setReposted(!n2); } };
   const click = () => {
     const now = Date.now();
     if (now - tap.current < 300) { tap.current = 0; if (!liked) like(); setHeart(true); setTimeout(() => setHeart(false), 700); return; }
@@ -52,8 +57,11 @@ function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps)
       <div className="side">
         <Link href={href}><Avatar user={r.author} size={46} /></Link>
         <button className={liked ? 'on' : ''} onClick={like} aria-label="J’aime"><Icon n="heart" size={32} />{n}</button>
-        <span className="cnt"><Icon n="comment" size={30} />{r.commentsCount ?? 0}</span>
+        <button onClick={() => setCmt(true)} aria-label="Commentaires"><Icon n="comment" size={30} />{nc}</button>
+        <button className={reposted ? 'on' : ''} onClick={repost} aria-label="Republier"><Icon n="repost" size={28} /></button>
+        <button className={saved ? 'on' : ''} onClick={save} aria-label="Enregistrer"><Icon n="bookmark" size={28} /></button>
       </div>
+      {cmt && <div className="sheet"><div className="sheet-in"><button className="btn ghost" style={{ justifySelf: 'end' }} onClick={() => setCmt(false)}>Fermer ✕</button><Comments kind="reel" id={r.id} onCount={setNc} /></div></div>}
       <i className="prog" style={{ width: pct + '%' }} />
     </section>
   );

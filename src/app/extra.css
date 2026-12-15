@@ -28,3 +28,18 @@
 .sugg{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}.sugg::-webkit-scrollbar{display:none}
 .sugg .sc{flex:none;width:140px;background:var(--field);border-radius:10px;padding:12px 8px;display:grid;justify-items:center;gap:6px;text-align:center}
 .sugg .sc b{font-size:14px;max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* --- Ajouts : commentaires, feuilles, messagerie --- */
+.cmts{padding:8px 16px 14px;display:grid;gap:10px}
+.cmt{display:flex;gap:8px;align-items:flex-start}.cmt p{margin:2px 0;word-break:break-word}
+.acts2{display:flex;gap:12px}.acts2 button{background:none;border:0;color:var(--mut);cursor:pointer;font-weight:600;padding:0;font-size:12px}.acts2 button.on{color:var(--a)}
+.ht{color:var(--a);font-weight:600}
+.sheet{position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+.sheet-in{width:100%;max-height:75%;overflow-y:auto;background:var(--card);color:var(--txt);border-radius:16px 16px 0 0;padding:8px 0;display:grid}
+.tt .sheet .composer{position:static}
+.chips{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap}
+.chips button{border:0;border-radius:18px;padding:6px 14px;background:var(--field);color:var(--txt);cursor:pointer;font-weight:600}.chips button.on{background:var(--a);color:#fff}
+.conv-acts{display:flex;gap:6px}.conv-acts button{background:none;border:0;color:var(--mut);cursor:pointer;padding:4px}
+.reqbar{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--field);border-radius:10px;margin-bottom:8px}
+.badge-n{background:#ff2d55;color:#fff;border-radius:10px;font-size:11px;padding:0 6px;margin-left:4px;font-weight:700}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px}
+.modal>div{background:var(--card);color:var(--txt);border-radius:14px;padding:16px;width:min(100%,420px);display:grid;gap:10px;max-height:85vh;overflow-y:auto}

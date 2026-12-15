@@ -38,7 +38,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     if (!supported) return;
     const token = session.access();
     if (!token) return;
-    const url = (process.env.NEXT_PUBLIC_REALTIME_URL || '').replace(/^http/, 'ws') + '/ws/calls/?token=' + encodeURIComponent(token);
+    const base = process.env.NEXT_PUBLIC_REALTIME_URL || '';
+    if (!base) return; // pas de serveur d'appels configuré : on ne tente pas de connexion
+    const url = base.replace(/^http/, 'ws') + '/ws/calls/?token=' + encodeURIComponent(token);
     let ws: WebSocket;
     try { ws = new WebSocket(url); } catch { return; }
     wsRef.current = ws;
