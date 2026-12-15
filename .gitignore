@@ -1,0 +1,16 @@
+# Secrets / environnement local
+.env
+.env.local
+.env*.local
+
+# Build output
+.next/
+out/
+
+# Dependencies
+node_modules/
+
+# Misc
+*.log
+.DS_Store
+*.tsbuildinfo
