@@ -1,0 +1,65 @@
+import { getLocale } from './i18n';
+
+const BASE = '/api/';
+const LEGACY = /unie\s?space/gi;
+/** Remplace l'ancien nom de marque dans tous les textes affichables (les URL et domaines restent intacts). */
+function clean<T>(v: T): T {
+  if (typeof v === 'string') return (/^(https?:|\/|data:|blob:)|:\/\//i.test(v) ? v : v.replace(LEGACY, 'OMNIX')) as unknown as T;
+  if (Array.isArray(v)) return v.map(clean) as unknown as T;
+  if (v && typeof v === 'object') { const o: any = {}; for (const k in v as any) o[k] = clean((v as any)[k]); return o; }
+  return v;
+}
+const A = 'ue.access', R = 'ue.refresh';
+const ls = {
+  get: (k: string) => (typeof window === 'undefined' ? null : localStorage.getItem(k)),
+  set: (k: string, v: string) => localStorage.setItem(k, v),
+  del: (k: string) => localStorage.removeItem(k),
+};
+export const session = {
+  access: () => ls.get(A), refresh: () => ls.get(R),
+  save: (a: string, r?: string) => { ls.set(A, a); if (r) ls.set(R, r); },
+  clear: () => { ls.del(A); ls.del(R); },
+};
+export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+
+let refreshing: Promise<boolean> | null = null;
+async function doRefresh(): Promise<boolean> {
+  const r = session.refresh(); if (!r) return false;
+  try {
+    const res = await fetch(BASE + 'auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: r }) });
+    if (!res.ok) return false;
+    const j = await res.json(); session.save(j.accessToken, j.refreshToken); return true;
+  } catch { return false; }
+}
+
+type Opts = { method?: string; body?: unknown; query?: Record<string, string | number | undefined | null> };
+export async function api<T = any>(path: string, opts: Opts = {}, retry = true): Promise<T> {
+  const q = Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]);
+  const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
+  const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
+  const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
+  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+  if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
+  const res = await fetch(BASE + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
+  if (res.status === 401 && retry && session.refresh()) {
+    refreshing ??= doRefresh().finally(() => { refreshing = null; });
+    if (await refreshing) return api<T>(path, opts, false);
+    session.clear();
+  }
+  if (!res.ok) { let m = res.statusText; try { const j = await res.json(); m = j.message || j.error || m; } catch {} throw new ApiError(res.status, m); }
+  if (res.status === 204) return undefined as T;
+  return clean(await res.json());
+}
+
+/** Accepte un tableau brut ou un objet paginé { items | data | messages }. */
+export function list<T>(r: any): T[] { return Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.messages ?? []); }
+export const fullName = (u?: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Utilisateur';
+const MEDIA = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || 'https://unie.space';
+export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
+export const handle = (u?: { username?: string; firstName?: string } | null) => '@' + String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
+export const ago = (iso?: string) => {
+  if (!iso) return ''; const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'à l’instant'; if (s < 3600) return Math.floor(s / 60) + ' min';
+  if (s < 86400) return Math.floor(s / 3600) + ' h'; if (s < 604800) return Math.floor(s / 86400) + ' j';
+  return new Date(iso).toLocaleDateString('fr-FR');
+};

@@ -1,0 +1,8 @@
+{
+  "nav.feed": "Fil", "nav.reels": "Reels", "nav.messages": "Messages", "nav.notifications": "Notifications",
+  "nav.iptv": "TV", "nav.more": "Plus", "nav.create": "Créer",
+  "auth.login": "Se connecter", "auth.register": "Créer un compte", "auth.logout": "Se déconnecter",
+  "realtime.connecting": "Connexion…", "realtime.live": "En direct", "realtime.offline": "Hors ligne",
+  "notif.enable": "Activer les notifications", "notif.denied": "Notifications refusées par le navigateur",
+  "calls.incoming": "Appel entrant de {name}", "calls.accept": "Répondre", "calls.decline": "Refuser", "calls.unsupported": "Les appels ne sont pas disponibles dans ce navigateur"
+}
