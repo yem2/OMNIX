@@ -5,6 +5,7 @@ import { api, fullName, list, media } from '@/lib/api';
 import { E } from '@/lib/endpoints';
 import type { StoryGroup } from '@/lib/types';
 import Avatar from './Avatar';
+import Icon from './Icons';
 
 function Viewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
   const [g, setG] = useState(start); const [s, setS] = useState(0);
@@ -37,12 +38,13 @@ export default function Stories() {
   return (
     <>
       <div className="rail">
-        <Link href="/create#story" className="st"><div className="avatar ph add" style={{ width: 56, height: 56 }}>＋</div><small>Ta story</small></Link>
+        <Link href="/create#story" className="addst"><span className="cam"><Icon n="camera" size={22} /><i><Icon n="plus" size={10} /></i></span><span>Créer une story</span></Link>
         {groups.map((g, i) => (
           <button key={g.author?.id ?? i} className={'st' + (g.hasUnseen ? ' new' : '')} onClick={() => setOpen(i)}>
             <span className="ring"><Avatar user={g.author} size={56} /></span><small>{g.author?.firstName}</small>
           </button>
         ))}
+        {groups.length === 0 && <span className="nost">Aucune story pour le moment.</span>}
       </div>
       {open !== null && <Viewer groups={groups} start={open} onClose={() => setOpen(null)} />}
     </>

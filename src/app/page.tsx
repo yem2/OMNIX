@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Avatar from '@/components/Avatar';
 import Icon from '@/components/Icons';
 import PostCard from '@/components/PostCard';
 import Stories from '@/components/Stories';
@@ -72,11 +71,12 @@ export default function Feed() {
       <div className="ptr" style={{ height: pull > 0 || (busy && posts.length === 0) ? Math.max(pull, 28) : 0 }}>{busy && posts.length === 0 ? 'Actualisation…' : pull >= 70 ? 'Relâcher pour actualiser' : pull > 0 ? 'Tirer pour actualiser' : ''}</div>
       {fresh.length > 0 && <div className="newpill"><button className="btn" onClick={showFresh}>↑ {fresh.length} nouvelle{fresh.length > 1 ? 's' : ''} publication{fresh.length > 1 ? 's' : ''}</button></div>}
       <section className="card compose">
-        <div className="row"><Avatar user={user} size={40} /><Link href="/create" className="pill">Quoi de neuf, {user.firstName || 'toi'} ?</Link></div>
+        <div className="row"><img className="mini" src="/icon-192" alt="" /><Link href="/create" className="pill">Quoi de neuf ?</Link><Link href="/create" className="sendb" aria-label="Publier"><Icon n="send" size={20} /></Link></div>
         <div className="shortcuts">
-          <Link href="/create"><Icon n="photo" size={20} /> Photo / vidéo</Link>
-          <Link href="/create#reel"><Icon n="reel" size={20} /> Reel</Link>
-          <Link href="/create#story"><Icon n="plus" size={20} /> Story</Link>
+          <Link href="/create" className="c-photo"><Icon n="photo" size={18} /> Photo</Link>
+          <Link href="/create" className="c-video"><Icon n="video" size={18} /> Vidéo</Link>
+          <Link href="/create#reel" className="c-reel"><Icon n="reel" size={18} /> Reels</Link>
+          <Link href="/create" className="c-mood"><Icon n="smile" size={18} /> Humeur</Link>
         </div>
       </section>
       <Stories key={tick} />

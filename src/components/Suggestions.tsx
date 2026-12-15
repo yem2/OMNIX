@@ -13,7 +13,7 @@ export default function Suggestions() {
   if (!users.length) return null;
   const follow = async (u: User) => { setDone((d) => ({ ...d, [u.id]: true })); try { await api(E.follow(u.id), { method: 'POST' }); } catch { setDone((d) => ({ ...d, [u.id]: false })); } };
   return (
-    <section className="card">
+    <section className="card feedsugg">
       <b>Personnes que vous pourriez connaître</b>
       <div className="sugg">
         {users.map((u) => (

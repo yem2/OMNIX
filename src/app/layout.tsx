@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './extra.css';
+import './ui.css';
 import Providers from '@/components/Providers';
-import Nav from '@/components/Nav';
+import Shell from '@/components/Shell';
 import { BRAND } from '@/lib/brand';
 
 export const metadata: Metadata = {
@@ -12,10 +13,21 @@ export const metadata: Metadata = {
   icons: { icon: '/icon-192', apple: '/apple-touch-icon' },
   authors: [{ name: BRAND.author }], creator: BRAND.author, publisher: BRAND.name,
 };
-export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#ffffff' }, { media: '(prefers-color-scheme: dark)', color: '#242526' }], width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#ffffff' }, { media: '(prefers-color-scheme: dark)', color: '#1c1830' }], width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+
+// Applique le thème choisi avant l'affichage (évite le flash clair/sombre)
+const THEME = "try{var t=localStorage.getItem('omnix.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr"><body><Providers><Nav /><main>{children}</main></Providers></body></html>
+    <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+      </head>
+      <body><Providers><Shell>{children}</Shell></Providers></body>
+    </html>
   );
 }
