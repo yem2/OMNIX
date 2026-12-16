@@ -4,6 +4,8 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
 :root[data-theme=dark]{--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}
 html,body{font-family:var(--font);scrollbar-width:none;-ms-overflow-style:none;overflow-x:hidden}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video,canvas{max-width:100%;height:auto}
 html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 .btn{background:var(--grad)}.btn.ghost{background:var(--hov)}
 .card{border-radius:18px}
@@ -90,6 +92,10 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* reels : colonne verticale centrée dans la zone centrale */
 .shell.is-reels main{max-width:none}
+/* Super Admin : libère la largeur (sinon la console est écrasée dans le main à 760px) */
+.shell.wide main{max-width:none}
+.shell.wide .dhead{display:none!important}
+@media(max-width:860px){ .shell.wide main{padding-bottom:84px} }
 .tt{--tw:min(460px,calc(100vw - var(--side) - 54px));top:0;bottom:0;right:auto;width:var(--tw);left:calc(34px + var(--side) + (100vw - var(--side) - 54px - var(--tw))/2);transform:none}
 }
 
