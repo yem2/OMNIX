@@ -1,5 +1,6 @@
 'use client';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import Icon from '@/components/Icons';
 
 type Props = {
   src: string; poster?: string; live?: boolean; chanKey?: string;
@@ -13,8 +14,10 @@ export interface PlayerHandle { /** Échange la source en cours sans recharger l
 const MAX = 6;
 
 /**
- * Lecteur HLS en direct : ne montre jamais d'erreur de délai. En cas de blocage, de coupure ou de fin de flux,
- * il bascule (relais, hls.js) puis se reconnecte automatiquement avec une nouvelle URL, qualité réduite si besoin.
+ * Lecteur HLS en direct : pas de barre de temps, lecture continue sans arrêt.
+ * En cas de blocage, de coupure ou de fin de flux, il bascule (relais, hls.js) puis se
+ * reconnecte automatiquement avec une nouvelle URL, qualité réduite si besoin, et
+ * recale silencieusement la lecture sur le direct. Aucune erreur bloquante en direct.
  */
 const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, live, chanKey, relay, proxy, onReconnect }, ref) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -22,13 +25,38 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
   const px = useRef(proxy); px.current = proxy;
   const rl = useRef(relay); rl.current = relay;
   const rc = useRef(onReconnect); rc.current = onReconnect;
+  const lv = useRef(live); lv.current = live;
   const via = useRef(false); const forced = useRef(false); const retries = useRef(0); const stuck = useRef(0); const healthy = useRef(0);
   const started = useRef(false); const attempt = useRef(0); const prefer = useRef(false); const timer = useRef<any>(null);
   const [cur, setCur] = useState(''); const [force, setForce] = useState(false); const [nonce, setNonce] = useState(0);
-  const [behind, setBehind] = useState(false); const [loading, setLoading] = useState(true); const [status, setStatus] = useState<'ok' | 'reconnect' | 'down'>('ok');
+  const [loading, setLoading] = useState(true); const [status, setStatus] = useState<'ok' | 'reconnect' | 'down'>('ok');
+  const [paused, setPaused] = useState(false); const [muted, setMuted] = useState(false);
+  const userPaused = useRef(false);
+
+  const tryPlay = () => {
+    const v = videoRef.current; if (!v) return;
+    const p = v.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {
+      // Autoplay bloqué avec son : on démarre en sourdine puis l'utilisateur réactive le son.
+      if (lv.current && !v.muted) { v.muted = true; setMuted(true); v.play().catch(() => {}); }
+    });
+  };
 
   function reconnect() {
-    if (attempt.current >= MAX) { setStatus('down'); setLoading(false); return; }
+    // En direct, jamais d'écran d'erreur : on relance indéfiniment (nouvelle résolution
+    // d'URL / nouvelle qualité) pour que la chaîne reprenne dès que le flux revient.
+    if (attempt.current >= MAX) {
+      if (lv.current) {
+        attempt.current = 0; setStatus('reconnect'); setLoading(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          if (rc.current) Promise.resolve(rc.current(1)).catch(() => reconnect());
+          else setNonce((n) => n + 1);
+        }, 4000);
+        return;
+      }
+      setStatus('down'); setLoading(false); return;
+    }
     attempt.current++; setStatus('reconnect'); setLoading(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -53,17 +81,15 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
       const v = videoRef.current; if (!v) return;
       via.current = false; forced.current = false;
       setStatus('ok'); setLoading(false);
-      const isHls = /m3u8/i.test(s) || s.startsWith('/stream') || s.includes('/proxy?u=');
-      if (isHls && hlsRef.current) hlsRef.current.loadSource(s);           // échange fluide, sans couper la lecture
-      else if (hlsRef.current) hlsRef.current.loadSource(s);
-      else { v.src = s; v.play().catch(() => {}); }
+      if (hlsRef.current) hlsRef.current.loadSource(s);           // échange fluide, sans couper la lecture
+      else { v.src = s; tryPlay(); }
     },
-  }), []);
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { attempt.current = 0; prefer.current = false; setStatus('ok'); }, [chanKey]);
   useEffect(() => {
     via.current = false; forced.current = false; retries.current = 0; stuck.current = 0; healthy.current = 0; started.current = false;
-    setForce(false); setBehind(false); setLoading(true);
+    setForce(false); setLoading(true);
     // Lecture DIRECTE en priorité (côté client, sans relay Vercel) : seul un flux en
     // http:// (injouable directement) passe par le relay. Sinon on tente le direct, et
     // le relay n'intervient qu'en dernier recours via fail(). Évite les coupures du
@@ -86,11 +112,11 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
         if (dead) return;
         if (!Hls.isSupported()) { fail(); return; }
         // Réglages de lecture robustes sur connexion moyenne (mobile / Afrique) :
-        // préchargement du premier fragment, buffer tolérant, reprise auto après trou.
+        // calage près du direct, buffer tolérant, reprise auto après trou.
         const hls = new Hls({
           enableWorker: true, lowLatencyMode: false,
-          liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10,
-          backBufferLength: 45, maxBufferLength: live ? 24 : 40, maxMaxBufferLength: live ? 60 : 90,
+          liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 6, liveDurationInfinity: true,
+          backBufferLength: live ? 15 : 45, maxBufferLength: live ? 20 : 40, maxMaxBufferLength: live ? 40 : 90,
           startFragPrefetch: true, fragLoadingMaxRetry: 6, manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 4,
           fragLoadingRetryDelay: 800, manifestLoadingRetryDelay: 800,
         });
@@ -101,9 +127,9 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
           else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries.current < 3) { retries.current++; hls.recoverMediaError(); }
           else fail();
         });
-        v.play().catch(() => {});
+        tryPlay();
       });
-    } else { v.src = cur; v.play().catch(() => {}); }
+    } else { v.src = cur; tryPlay(); }
     return () => { dead = true; hlsRef.current?.destroy(); hlsRef.current = null; v.removeAttribute('src'); v.load(); };
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -129,31 +155,50 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
     if (!live || !cur) return;
     const t = setInterval(() => {
       const v = videoRef.current; if (!v) return;
-      const e = edge(); setBehind(e > 0 && e - v.currentTime > 20);
-      if (!v.paused && v.readyState < 3) {
+      const e = edge();
+      // Retour au direct AUTOMATIQUE et silencieux : jamais de barre de temps ni de bouton.
+      if (!v.paused && e > 0 && e - v.currentTime > 12) { try { v.currentTime = e; } catch {} }
+      if (v.paused) { if (!userPaused.current) tryPlay(); return; }
+      if (v.readyState < 3) {
         healthy.current = 0; stuck.current++;
-        if (stuck.current === 7) { hlsRef.current?.startLoad(); if (e > 0) v.currentTime = e; }
+        if (stuck.current === 7) { hlsRef.current?.startLoad(); if (e > 0) { try { v.currentTime = e; } catch {} } }
         if (stuck.current >= 20) { stuck.current = 0; fail(); }
-      } else { stuck.current = 0; if (!v.paused && ++healthy.current >= 7) attempt.current = 0; }
+      } else { stuck.current = 0; if (++healthy.current >= 7) attempt.current = 0; }
     }, 1500);
     return () => clearInterval(t);
   }, [live, cur]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goLive = () => { const v = videoRef.current; const e = edge(); if (v && e > 0) { v.currentTime = e; v.play().catch(() => {}); setBehind(false); } };
+  const togglePlay = () => {
+    const v = videoRef.current; if (!v) return;
+    if (v.paused) { userPaused.current = false; tryPlay(); }
+    else { userPaused.current = true; v.pause(); }
+  };
+  const toggleMute = () => { const v = videoRef.current; if (!v) return; v.muted = !v.muted; if (!v.muted) v.volume = 1; setMuted(v.muted); };
+  const full = () => { const v = videoRef.current as any; const el = v?.parentElement; if (el?.requestFullscreen) el.requestFullscreen().catch(() => {}); else if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
   const again = () => { attempt.current = 0; setStatus('reconnect'); setLoading(true); if (rc.current) Promise.resolve(rc.current(0)).catch(() => reconnect()); else setNonce((n) => n + 1); };
 
   return (
     <>
       <div className="vwrap">
-        <video ref={videoRef} poster={poster} controls playsInline className="player"
-          onPlaying={() => { started.current = true; if (via.current) prefer.current = true; setLoading(false); setStatus('ok'); stuck.current = 0; }}
-          onCanPlay={() => setLoading(false)} onWaiting={() => setLoading(true)}
+        <video ref={videoRef} poster={poster} controls={!live} playsInline className="player"
+          onClick={live ? togglePlay : undefined}
+          onPlaying={() => { started.current = true; if (via.current) prefer.current = true; setLoading(false); setStatus('ok'); stuck.current = 0; setPaused(false); }}
+          onPlay={() => { userPaused.current = false; setPaused(false); }} onPause={() => { setPaused(videoRef.current?.paused === true && userPaused.current); }}
+          onVolumeChange={(e) => setMuted((e.currentTarget as HTMLVideoElement).muted)}
+          onCanPlay={() => setLoading(false)} onWaiting={() => { if (!live) setLoading(true); }}
+          onStalled={() => { if (live) { hlsRef.current?.startLoad(); const e = edge(); const v = videoRef.current; if (v && e > 0) { try { v.currentTime = e; } catch {} } } }}
           onEnded={() => { if (live) reconnect(); }} onError={() => fail()} />
         {loading && status !== 'down' && <span className="spin" />}
-        {status === 'reconnect' && <span className="reco">Reconnexion…</span>}
+        {status === 'reconnect' && <span className="reco">Connexion…</span>}
         {live && status === 'ok' && !loading && <span className="live"><i />EN DIRECT</span>}
-        {live && behind && <button className="btn golive" onClick={goLive}>Revenir au direct</button>}
+        {live && (
+          <div className="lctl">
+            <button type="button" onClick={togglePlay} aria-label={paused ? 'Lire' : 'Pause'}><Icon n={paused ? 'play' : 'pause'} size={18} /></button>
+            <button type="button" onClick={toggleMute} aria-label={muted ? 'Activer le son' : 'Couper le son'}><Icon n={muted ? 'mute' : 'volume'} size={18} /></button>
+            <button type="button" onClick={full} aria-label="Plein écran"><Icon n="full" size={18} /></button>
+          </div>
+        )}
       </div>
-      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Ce contenu est momentanément indisponible. Une connexion internet stable est nécessaire pour la lecture (films, anime, TV en direct). Vérifiez votre réseau puis réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
+      {status === 'down' && !live && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Ce contenu est momentanément indisponible. Une connexion internet stable est nécessaire pour la lecture (films, anime, TV en direct). Vérifiez votre réseau puis réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
     </>
   );
 });

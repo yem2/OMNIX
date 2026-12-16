@@ -187,13 +187,242 @@ export const DEFAULT_CHANNELS = [
   { name: 'Inooro TV', group: 'Afrique', playUrl: 'https://live-onesignal.royalmedia.co.ke/live/T-MxRsFebq6zx7k2QFMbLw.m3u8', logo: 'https://i.imgur.com/5qFJtmo.png', sort: 151 },
   { name: 'Wazobia Max TV Port Harcourt', group: 'Afrique', playUrl: 'https://wazobia.live:8333/channel/wmaxph.m3u8', logo: 'https://rndcdn.dstv.com/dstvcms/2016/10/20/WazobiaMaz_new4-4logo_001_xlrg.png', sort: 152 },
   { name: 'LoveworldSAT', group: 'Afrique', playUrl: 'https://cdnstack.internetmultimediaonline.org/lwsat/lwsat.stream/index.m3u8', logo: 'https://i.imgur.com/Fg65XCS.png', sort: 153 },
+  // --- Cameroun (v10) : flux HLS publics https vérifiés ---
+  { name: 'CTV Afrique', group: 'Afrique', playUrl: 'https://stream.it-innov.com/ctv/index.m3u8', logo: '', sort: 331 },
+  { name: 'Balafon TV', group: 'Afrique', playUrl: 'https://broadcasting-channels.com:9044/hls/test.m3u8', logo: '', sort: 332 },
+  // --- Ajouts vérifiés (v10) : Bénin, Côte d’Ivoire, Sénégal, Togo, Cameroun ---
+  { name: 'ORTB 1 (Bénin)', group: 'Afrique', playUrl: 'https://strhls.streamakaci.tv/ortb/ortb1-multi/playlist.m3u8', logo: '', sort: 333 },
+  { name: 'Eden TV (Bénin)', group: 'Afrique', playUrl: 'https://rtmp.edentv.bj/hls/stream.m3u8', logo: '', sort: 334 },
+  { name: 'Life TV (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://strhls.streamakaci.tv/str_lifetv_lifetv/str_lifetv_multi/playlist.m3u8', logo: '', sort: 335 },
+  { name: 'NTV (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://strhlslb01.streamakaci.tv/str_ntv_ntv/str_ntv_ntv_multi/playlist.m3u8', logo: '', sort: 336 },
+  { name: 'NCI (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://cdnapisec.kaltura.com/p/5571652/sp/557165200/playManifest/entryId/1_2gnrfyb6/format/applehttp/protocol/https/a.m3u8', logo: '', sort: 337 },
+  { name: 'L’Intelligent TV (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8074/8074/playlist.m3u8', logo: '', sort: 338 },
+  { name: 'Novela Channel (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8352/8352/playlist.m3u8', logo: '', sort: 339 },
+  { name: 'A2i TV (Sénégal)', group: 'Afrique', playUrl: 'https://stream.sen-gt.com/A2itv/myStream/playlist.m3u8', logo: '', sort: 340 },
+  { name: 'Asfiyahi TV (Sénégal)', group: 'Afrique', playUrl: 'https://acasmedia2.acangroup.org/asfiyahi/asfiyahi_output/playlist.m3u8', logo: '', sort: 341 },
+  { name: 'RT JVA (Togo)', group: 'Afrique', playUrl: 'https://cdn140m.panaccess.com/HLS/RTVJA/index.m3u8', logo: '', sort: 342 },
+  { name: 'Orthodoxa CMR TV (Cameroun)', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8210/8210/playlist.m3u8', logo: '', sort: 343 },
+  // --- Chaînes africaines ajoutées (v10) : flux HLS publics https vérifiés ---
+  // AO
+  { name: 'KK TV Angola', group: 'Afrique', playUrl: 'https://w1.manasat.com/ktv-angola/smil:ktv-angola.smil/playlist.m3u8', logo: 'https://i.imgur.com/jWOB0oU.png', sort: 154 },
+  { name: 'Muzangala TV (Angola)', group: 'Afrique', playUrl: 'https://5cf4a2c2512a2.streamlock.net/tvmuzangala/tvmuzangala/playlist.m3u8', logo: 'https://i.imgur.com/fBeaJoS.png', sort: 155 },
+  { name: 'TV Zimbo (Angola)', group: 'Afrique', playUrl: 'https://sgn-cdn-video.vods2africa.com/Tv-Zimbo/index.fmp4.m3u8', logo: 'https://i.imgur.com/SFD8CBh.png', sort: 156 },
+  // BF
+  { name: 'Canal 3 (Burkina Faso)', group: 'Afrique', playUrl: 'https://cs2.push2stream.com/CANAL3BENIN/playlist.m3u8', logo: 'https://i.imgur.com/WIrVAa2.png', sort: 157 },
+  { name: 'Impact TV (Burkina Faso)', group: 'Afrique', playUrl: 'https://edge11.vedge.infomaniak.com/livecast/ik:impacttv-2/manifest.m3u8', logo: 'https://i.imgur.com/nynh5LY.png', sort: 158 },
+  { name: 'RTB 3 (Burkina Faso)', group: 'Afrique', playUrl: 'https://edge13.vedge.infomaniak.com/livecast/ik:rtb3-1/manifest.m3u8', logo: 'https://i.imgur.com/OFZm8ic.png', sort: 159 },
+  { name: 'Savane TV (Burkina Faso)', group: 'Afrique', playUrl: 'https://savane24.tv:5443/LiveApp/streams/Y4fyif69Q0ll6MeH2190896734859843.m3u8', logo: 'https://i.imgur.com/mv3S1Zc.png', sort: 160 },
+  { name: 'Filinfo TV (Burkina Faso)', group: 'Afrique', playUrl: 'https://d3t1ss6x7vm1uz.cloudfront.net/hls/master.m3u8', logo: 'https://i.imgur.com/KG93Tvn.png', sort: 161 },
+  // BI
+  { name: 'RTNB Divertissement (Burundi)', group: 'Afrique', playUrl: 'https://tv2-stream.rtnb.bi/hls/master.m3u8', logo: 'https://i.imgur.com/vNCVLuO.png', sort: 162 },
+  { name: 'RTNB TV (Burundi)', group: 'Afrique', playUrl: 'https://tv1-stream.rtnb.bi/hls/master.m3u8', logo: 'https://i.imgur.com/xfR5P9F.png', sort: 163 },
+  { name: 'Buja TV (Burundi)', group: 'Afrique', playUrl: 'https://cfatunwadigital.streamguys1.com/brilatv/brilatv/playlist.m3u8', logo: 'https://i.imgur.com/uUTyqNO.png', sort: 164 },
+  // BJ
+  { name: 'Bénin Web TV', group: 'Afrique', playUrl: 'https://stream.beninwebtv.bj/2/live/stream.m3u8', logo: 'https://i.imgur.com/CYy4n0N.png', sort: 165 },
+  { name: 'Digital Channel (Bénin)', group: 'Afrique', playUrl: 'https://stream.digitalchannel.bj/live/ds_64de185c18c9d786a760f01e0e592348.m3u8', logo: 'https://digitalchannel.bj/wp-content/uploads/2025/03/cropped-logo-192x192.png', sort: 166 },
+  { name: 'HC2 TV (Bénin)', group: 'Afrique', playUrl: 'https://stream.hc2tv.bj/2/live/stream.m3u8', logo: 'https://i.imgur.com/CV38429.jpeg', sort: 167 },
+  { name: 'ICONE TV (Bénin)', group: 'Afrique', playUrl: 'https://lecteur.iconetv.bj/hls/stream.m3u8', logo: 'https://i.imgur.com/Aws11wj.jpeg', sort: 168 },
+  { name: 'KassouaTV (Bénin)', group: 'Afrique', playUrl: 'https://playtv4k.live/live/kassouatv/index.m3u8', logo: 'https://i.imgur.com/EfX3HNG.png', sort: 169 },
+  { name: 'Le Nouveau Manager TV (Bénin)', group: 'Afrique', playUrl: 'https://lnmlive.com/live/lnmtv.m3u8', logo: 'https://i.imgur.com/pEoOtEf.jpeg', sort: 170 },
+  { name: 'Speedline TV (Bénin)', group: 'Afrique', playUrl: 'https://cdn-us-east-prod-ingest-infra-dacast-com.akamaized.net/dbe59037-07a0-4f1c-82a2-7de94b4b62d2/index.m3u8', logo: 'https://i.imgur.com/1lXShsh.png', sort: 171 },
+  { name: 'TVC Bénin', group: 'Afrique', playUrl: 'https://live.tvcbenin.com/direct/729c37a1d3319ee21991227b1f84c687.sdp/playlist.m3u8', logo: 'https://i.imgur.com/oUnEYl5.png', sort: 172 },
+  { name: 'Daabaaru TV (Bénin)', group: 'Afrique', playUrl: 'https://tv.daabaaru.bj/hls/live.m3u8', logo: 'https://i.imgur.com/G4niWUp.png', sort: 173 },
+  // CD
+  { name: 'Espoir TV (RD Congo)', group: 'Afrique', playUrl: 'https://stream.berosat.live/hls/espoir-tv-stream/espoir-tv-stream.m3u8', logo: 'https://i.imgur.com/sBsAHqb.jpeg', sort: 174 },
+  { name: 'EVI TV (RD Congo)', group: 'Afrique', playUrl: 'https://mistserver.evi-tv.com/hls/evi_tv_live/index.m3u8', logo: 'https://i.imgur.com/fBc9JSM.png', sort: 175 },
+  { name: 'Lollywood HD (RD Congo)', group: 'Afrique', playUrl: 'https://stream.berosat.live/hls/lollywood-hd/lollywood-hd.m3u8', logo: 'https://i.imgur.com/fQhrsdr.png', sort: 176 },
+  { name: 'RL PRO TV (RD Congo)', group: 'Afrique', playUrl: 'https://stream.berosat.live:19360/rlpro-tv/rlpro-tv.m3u8', logo: 'https://i.imgur.com/PIBtCEN.jpeg', sort: 177 },
+  { name: 'RTNC (RD Congo)', group: 'Afrique', playUrl: 'https://kali.vdopanel.com:3850/live/masterlive.m3u8', logo: 'https://i.imgur.com/oVXO950.jpeg', sort: 178 },
+  // CG
+  { name: 'Beb TV (Congo)', group: 'Afrique', playUrl: 'https://live-hls-qunv.livepush.io/live_cdn/em8A-kbzIfHqu73/index.m3u8', logo: 'https://i.imgur.com/3XOk1lP.jpeg', sort: 179 },
+  { name: 'DRTV International (Congo)', group: 'Afrique', playUrl: 'https://vps122407.serveur-vps.net/hls/drtv.m3u8', logo: 'https://i.imgur.com/rGbTvtZ.png', sort: 180 },
+  { name: 'Esaie 45 Tele (Congo)', group: 'Afrique', playUrl: 'https://stream.berosat.live/hls/esaie45-tv/esaie45-tv.m3u8', logo: 'https://i.imgur.com/nc9QBnD.png', sort: 181 },
+  { name: 'Ev-tele (Congo)', group: 'Afrique', playUrl: 'https://playtv4k.live/live/EVTELE/index.m3u8', logo: 'https://i.imgur.com/iBlXl2T.png', sort: 182 },
+  // CI
+  { name: 'Benie TV (Côte d’Ivoire)', group: 'Afrique', playUrl: 'https://tv.voozmedia.fun/benietv/index.m3u8', logo: 'https://i.imgur.com/7FXi05e.jpeg', sort: 183 },
+  // CV
+  { name: 'TV Cidade (Cap-Vert)', group: 'Afrique', playUrl: 'https://stmv1.srvif.com/tvcidade/tvcidade/playlist.m3u8', logo: 'https://i.imgur.com/gmSu21X.jpg', sort: 184 },
+  // DZ
+  { name: 'AL24 News (Algérie)', group: 'Afrique', playUrl: 'https://cdn.live.easybroadcast.io/abr_corp/66_al24_u4yga6h/corp/66_al24_u4yga6h_240p/chunks.m3u8', logo: 'https://i.imgur.com/vyVEXYL.png', sort: 185 },
+  { name: 'El-Heddaf TV (Algérie)', group: 'Afrique', playUrl: 'https://live.elheddaftv.com:8081/elheddaftv/index.m3u8', logo: 'https://i.imgur.com/cDkIDIA.png', sort: 186 },
+  { name: 'Canal Algérie', group: 'Afrique', playUrl: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/canal_algerie/live.livx/playlist.m3u8', logo: 'https://i.imgur.com/VEb631f.png', sort: 187 },
+  // EG
+  { name: 'Al Ghad TV (Égypte)', group: 'Afrique', playUrl: 'https://eazyvwqssi.erbvr.com/alghadtv/alghadtv.m3u8', logo: 'https://i.imgur.com/ga6NXb9.png', sort: 188 },
+  { name: '9090 FM (Égypte)', group: 'Afrique', playUrl: 'https://9090video.mobtada.com/hls/stream.m3u8', logo: 'https://www.9090.fm/images/logo.png', sort: 189 },
+  { name: 'Koogi TV (Égypte)', group: 'Afrique', playUrl: 'https://5d658d7e9f562.streamlock.net/koogi.tv/koogi.smil/playlist.m3u8', logo: 'https://i.imgur.com/zojMTP9.png', sort: 190 },
+  { name: 'MBC 1 Egypt (Égypte)', group: 'Afrique', playUrl: 'https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-1-na/eec141533c90dd34722c503a296dd0d8/index.m3u8', logo: 'https://i.imgur.com/CiA3plN.png', sort: 191 },
+  { name: 'MBC Masr (Égypte)', group: 'Afrique', playUrl: 'https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-masr/956eac069c78a35d47245db6cdbb1575/index.m3u8', logo: 'https://i.imgur.com/o2elx0u.png', sort: 192 },
+  { name: 'MBC Masr 2 (Égypte)', group: 'Afrique', playUrl: 'https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-masr-2/754931856515075b0aabf0e583495c68/index.m3u8', logo: 'https://i.imgur.com/KHo7Gtn.png', sort: 193 },
+  { name: 'Mix Hollywood (Égypte)', group: 'Afrique', playUrl: 'https://ml-pull-hwc.myco.io/MixTV/hls/index.m3u8', logo: 'https://i.imgur.com/1ENdbZn.png', sort: 194 },
+  { name: 'Watan TV (Égypte)', group: 'Afrique', playUrl: 'https://rp.tactivemedia.com/watantv_source/live/playlist.m3u8', logo: 'https://i.imgur.com/pZyKaUH.png', sort: 195 },
+  { name: 'Alfath Sonnah TV (Égypte)', group: 'Afrique', playUrl: 'https://alfat7-q.com:5443/alsona/streams/096709129419176949609301.m3u8', logo: 'https://i.imgur.com/7VYJStp.png', sort: 196 },
+  // ER
+  { name: 'ERi-TV 1 (Érythrée)', group: 'Afrique', playUrl: 'https://jmc-live.ercdn.net/eritreatv/eritreatv.m3u8', logo: 'https://i.imgur.com/bTR0Huw.png', sort: 197 },
+  // ET
+  { name: 'Addis TV (Éthiopie)', group: 'Afrique', playUrl: 'https://rrsatrtmp.tulix.tv/addis1/addis1multi.smil/playlist.m3u8', logo: 'https://i.imgur.com/kqHWrZ9.png', sort: 198 },
+  { name: 'EBS Cinema (Éthiopie)', group: 'Afrique', playUrl: 'https://rpn.bozztv.com/ebstv/ebscinema/index.m3u8', logo: 'https://i.imgur.com/fewPTFE.png', sort: 199 },
+  { name: 'EBS HD (Éthiopie)', group: 'Afrique', playUrl: 'https://rpn.bozztv.com/ebstv/ebstv/index.m3u8', logo: 'https://i.imgur.com/zqbK2IB.png', sort: 200 },
+  { name: 'EBS Musika (Éthiopie)', group: 'Afrique', playUrl: 'https://rpn.bozztv.com/ebstv/ebsmusika/index.m3u8', logo: 'https://i.imgur.com/lSpplhD.png', sort: 201 },
+  { name: 'Mereja TV (Éthiopie)', group: 'Afrique', playUrl: 'https://g4wlkqp8l23a-hls-live.5centscdn.com/MerejaTV/955ad3298db330b5ee880c2c9e6f23a0.sdp/playlist.m3u8', logo: 'https://i.imgur.com/PaAacxF.png', sort: 202 },
+  { name: 'Nesiha TV (Éthiopie)', group: 'Afrique', playUrl: 'https://stream.cisk.tech/nasihatv/index.m3u8', logo: 'https://i.imgur.com/rqEyzjE.png', sort: 203 },
+  // GH
+  { name: 'Hope Channel Ghana', group: 'Afrique', playUrl: 'https://videodelivery.net/dfbdca87f2a6291aa4fdc8fe3290769b/manifest/video.m3u8', logo: 'https://i.imgur.com/d1P9ekm.png', sort: 204 },
+  { name: 'Lixdof TV (Ghana)', group: 'Afrique', playUrl: 'https://2nbyjq47d53k-hls-live.5centscdn.com/Lixdofmultimedia/f55247a8bae691deb0ae56982af2d6bf.sdp/playlist.m3u8', logo: 'https://raw.githubusercontent.com/songwenhui239/Songwenhui239/refs/heads/main/Lixdof%20TV.jpeg', sort: 205 },
+  { name: 'MOGPA TV (Ghana)', group: 'Afrique', playUrl: 'https://bk7l2r2nyx53-hls-live.5centscdn.com/ablazetv/f7b44cfafd5c52223d5498196c8a2e7b.sdp/playlist.m3u8', logo: 'https://i.imgur.com/34PmVAq.png', sort: 206 },
+  { name: 'MOGPA TV Plus (Ghana)', group: 'Afrique', playUrl: 'https://bk7l2r2nyx53-hls-live.5centscdn.com/mogpatvplus/2567a5ec9705eb7ac2c984033e06189d.sdp/playlist.m3u8', logo: 'https://i.imgur.com/0YLSM3R.png', sort: 207 },
+  { name: 'Pent TV (Ghana)', group: 'Afrique', playUrl: 'https://playlist.dacast.com/live/a72117af-d78e-7ffe-7c12-1af6cd4a8483-live-42172a86-494b-a866-498f-dbaff4b5e3c0/master.m3u8', logo: 'https://i.imgur.com/Jw6d3dR.png', sort: 208 },
+  { name: 'Resurrection TV (Ghana)', group: 'Afrique', playUrl: 'https://1681360479.rsc.cdn77.org/1681360479/index.m3u8', logo: 'https://i.imgur.com/IncyJW8.png', sort: 209 },
+  { name: 'Amenuveve TV (Ghana)', group: 'Afrique', playUrl: 'https://sankofasoftcloudstream.site/live/amenuvevetv/index.m3u8', logo: 'https://i.imgur.com/dnnwFvd.png', sort: 210 },
+  // GN
+  { name: 'Afrik Info TV (Guinée)', group: 'Afrique', playUrl: 'https://kali.vdopanel.com:3119/hybrid/play.m3u8', logo: 'https://i.imgur.com/hz2LOD8.jpeg', sort: 211 },
+  { name: 'Espace TV (Guinée)', group: 'Afrique', playUrl: 'https://edge11.vedge.infomaniak.com/livecast/ik:espacetv/manifest.m3u8', logo: 'https://i.imgur.com/R5tbzFI.png', sort: 212 },
+  { name: 'Evasion TV (Guinée)', group: 'Afrique', playUrl: 'https://kali.vdopanel.com:3788/hybrid/play.m3u8', logo: 'https://i.imgur.com/TTWl2Iy.png', sort: 213 },
+  { name: 'Kalac TV (Guinée)', group: 'Afrique', playUrl: 'https://edge13.vedge.infomaniak.com/livecast/ik:kalactv/chunklist_w280736538.m3u8', logo: 'https://i.imgur.com/FgKJiHZ.png', sort: 214 },
+  { name: 'Kaback TV (Guinée)', group: 'Afrique', playUrl: 'https://broadlio.com/hls/tv/kaback-tv.m3u8', logo: 'https://i.imgur.com/oIe98p4.png', sort: 215 },
+  { name: 'IBM Soul TV (Guinée)', group: 'Afrique', playUrl: 'https://playtv4k.live/live/ibmsoultv/index.m3u8', logo: 'https://i.imgur.com/k8QBM5W.png', sort: 216 },
+  { name: 'GMD TV (Guinée)', group: 'Afrique', playUrl: 'https://srv1964792.hstgr.cloud/tv/index.m3u8', logo: 'https://i.imgur.com/RpBi6GM.png', sort: 217 },
+  { name: 'Cavi TV (Guinée)', group: 'Afrique', playUrl: 'https://broadlio.com/hls/tv/cavi-tv.m3u8', logo: 'https://i.imgur.com/kwXzUwd.png', sort: 218 },
+  { name: 'Guinee TV1 (Guinée)', group: 'Afrique', playUrl: 'https://playtv4k.live/live/gtv1/index.m3u8', logo: 'https://i.imgur.com/X1AUjHr.png', sort: 219 },
+  // GQ
+  { name: 'SolTV (Guinée équatoriale)', group: 'Afrique', playUrl: 'https://stream.solmediaeg.com/soltv/soltv.m3u8', logo: 'https://i.imgur.com/TJHk6Va.png', sort: 220 },
+  { name: 'TVGE Internacional (Guinée équatoriale)', group: 'Afrique', playUrl: 'https://rpn.bozztv.com/ses/tvge/tvge.smil/playlist.m3u8', logo: 'https://i.imgur.com/nwaiGER.png', sort: 221 },
+  // KE
+  { name: 'Capuchin TV (Kenya)', group: 'Afrique', playUrl: 'https://goliveafrica.media:9998/live/64227f58b8413/index.m3u8', logo: 'https://i.imgur.com/VCDSjX7.png', sort: 222 },
+  { name: 'Great Commission TV (Kenya)', group: 'Afrique', playUrl: 'https://stream-server9-jupiter.muxlive.com/hls/gctvghana/index.m3u8', logo: 'https://raw.githubusercontent.com/songwenhui239/Songwenhui239/refs/heads/main/Great%20Commission%20TV.jpeg', sort: 223 },
+  { name: 'MOF TV (Kenya)', group: 'Afrique', playUrl: 'https://goliveafrica.media:9998/live/6425a6efa15c8/index.m3u8', logo: 'https://i.imgur.com/XVBNfaa.png', sort: 224 },
+  // LY
+  { name: 'Al Masar TV (Libye)', group: 'Afrique', playUrl: 'https://starmenajo.com/hls/almasar/index.m3u8', logo: 'https://play-lh.googleusercontent.com/FHPrsr391mPFqKfTq6ZdvWPZNVfsZeTAVQ8rjQF-NosnRdNipUy5xa43RWkiF4tGcQU', sort: 225 },
+  { name: 'Tanasuh TV (Libye)', group: 'Afrique', playUrl: 'https://kilolink.pulsarstarsolutions.com/live/smil:tanasuhtv.smil/manifest.m3u8', logo: 'https://i.imgur.com/iBAhM2v.png', sort: 226 },
+  // MA
+  { name: '2M Monde +1 (Maroc)', group: 'Afrique', playUrl: 'https://d2qh3gh0k5vp3v.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-n6pess5lwbghr/2M_ES.m3u8', logo: 'https://i.imgur.com/MvpntzA.png', sort: 227 },
+  { name: '2M Monde HD (Maroc)', group: 'Afrique', playUrl: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/2m_monde/live.livx/playlist.m3u8', logo: 'https://i.imgur.com/MvpntzA.png', sort: 228 },
+  { name: 'Chada TV (Maroc)', group: 'Afrique', playUrl: 'https://edge13.vedge.infomaniak.com/livecast/ik:chadatv/manifest.m3u8', logo: 'https://freebox.cdn.scw.iliad.fr/medium_Logo_chada_tv_2ee1412d38.png', sort: 229 },
+  { name: 'Medi1TV Afrique (Maroc)', group: 'Afrique', playUrl: 'https://cdn.live.easybroadcast.io/abr_corp/83_medi1tv-afrique_tm7tu45/playlist.m3u8', logo: 'https://i.imgur.com/a20DHnj.png', sort: 230 },
+  { name: 'Medi 1 TV Arabic (Maroc)', group: 'Afrique', playUrl: 'https://cdn.live.easybroadcast.io/abr_corp/83_medi1tv-arabic_g90v4ec/playlist.m3u8', logo: 'https://i.imgur.com/3YsZPY6.jpeg', sort: 231 },
+  { name: 'Medi 1 TV Maghreb (Maroc)', group: 'Afrique', playUrl: 'https://cdn.live.easybroadcast.io/abr_corp/83_medi1tv-maghreb_jnbspmg/playlist.m3u8', logo: 'https://i.imgur.com/F5OFQsp.jpeg', sort: 232 },
+  { name: 'StoryChannel TV (Maroc)', group: 'Afrique', playUrl: 'https://136044159.r.cdnsun.net/storychannel.m3u8', logo: 'https://i.imgur.com/ZBV6xph.png', sort: 233 },
+  // ML
+  { name: 'D3 TV (Mali)', group: 'Afrique', playUrl: 'https://lbgo.bozztv.com/ssh101/ssh101/d3tvnet/playlist.m3u8', logo: 'https://i.imgur.com/uFEIBtB.png', sort: 234 },
+  { name: 'Meie TV (Mali)', group: 'Afrique', playUrl: 'https://meietv.eglisemeiemali.org/hls/meie.m3u8', logo: 'https://www.eglisemeiemali.org/wp-content/uploads/2024/01/logo-MEIE2023.png', sort: 235 },
+  // MR
+  { name: 'Sahara 24 (Mauritanie)', group: 'Afrique', playUrl: 'https://live.saharamedias.net:3317/live/shara24live.m3u8', logo: 'https://i.imgur.com/pnzWYwT.png', sort: 236 },
+  // MW
+  { name: 'Mpira TV (Malawi)', group: 'Afrique', playUrl: 'https://dm5q5evajzvnz.cloudfront.net/v1/manifest/3722c60a815c199d9c0ef36c5b73da68a62b09d1/pb-svz5xbnmxjdsz/93a2b497-526d-4838-8e13-a059766eecb5/0.m3u8', logo: 'https://i.imgur.com/n9RQLIM.jpg', sort: 237 },
+  // MZ
+  { name: 'MNTV (Mozambique)', group: 'Afrique', playUrl: 'https://www.khuwemultimedia.com/hls/mntv/mntv.m3u8', logo: 'https://mntv.co.mz/wp-content/uploads/2025/11/Prancheta-4_1-1.png', sort: 238 },
+  { name: 'Reino Infantil (Mozambique)', group: 'Afrique', playUrl: 'https://www.khuwemultimedia.com/hls/reinoinfantiltv/reinoinfantiltv.m3u8', logo: 'https://i.imgur.com/oAygpDw.png', sort: 239 },
+  { name: 'Televisao Academica (Mozambique)', group: 'Afrique', playUrl: 'https://stream-hls.castr-cdn.com/696393a1681ed8469d37aba8/live_9fb9b070eeea11f088034b4b9dd1fd84/index.m3u8', logo: 'https://i.imgur.com/YmxGoPW.png', sort: 240 },
+  { name: 'TV Maná Moçambique (Mozambique)', group: 'Afrique', playUrl: 'https://w2.manasat.com/tvmana-mz/smil:tvmana-mz.smil/playlist.m3u8', logo: 'https://i.imgur.com/R5YrV5s.png', sort: 241 },
+  { name: 'TV Vitória (Mozambique)', group: 'Afrique', playUrl: 'https://stmv1.srvif.com/tvvitoriamz/tvvitoriamz/playlist.m3u8', logo: 'https://i.imgur.com/HlWzzfj.png', sort: 242 },
+  { name: 'TVM (Mozambique)', group: 'Afrique', playUrl: 'https://stream.tvm.co.mz/hls/tvm/playlist.m3u8', logo: 'https://i.imgur.com/Vqv7R3Y.png', sort: 243 },
+  // NA
+  { name: 'Tjil TV (Namibie)', group: 'Afrique', playUrl: 'https://hls-1zdhtxpm-livepush.akamaized.net/live_cdn/nsM12Xw0C1xXdJ/em0Wx71z-ec6EWJb/rewind-3600.m3u8', logo: 'https://i.imgur.com/iBbawJ0.png', sort: 244 },
+  // NE
+  { name: 'Tal TV (Niger)', group: 'Afrique', playUrl: 'https://mediaserver1.castpin.com/hls/taltv/index.m3u8', logo: 'https://i.imgur.com/KWMP0t1.png', sort: 245 },
+  { name: 'Tele Sahel (Niger)', group: 'Afrique', playUrl: 'https://mediaserver1.castpin.com/hls/telesahel/index.m3u8', logo: 'https://i.imgur.com/vboq428.png', sort: 246 },
+  // NG
+  { name: 'ACNN (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_014/Stream/playlist.m3u8', logo: 'https://i.imgur.com/91JLpxr.png', sort: 247 },
+  { name: 'AMusic Channel (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_021/Stream/playlist.m3u8', logo: 'https://i.imgur.com/06zuf64.png', sort: 248 },
+  { name: 'Approval TV (Nigeria)', group: 'Afrique', playUrl: 'https://tv.bigicloud.com/hls/approvaltv/approvaltv.m3u8', logo: 'https://storage.approvaltv.com/2026/03/approvallogo.png', sort: 249 },
+  { name: 'BCS StarCross TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_001/Stream/playlist.m3u8', logo: 'https://i.imgur.com/VKv1Y6p.png', sort: 250 },
+  { name: 'Bride TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_013/Stream/playlist.m3u8', logo: 'https://i.imgur.com/snZMucg.png', sort: 251 },
+  { name: 'Chosen TV English (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_024/Stream/playlist.m3u8', logo: '', sort: 252 },
+  { name: 'cLoveworld TV (Nigeria)', group: 'Afrique', playUrl: 'https://live-hls-5rxy.livepush.io/live_cdn/em_LJ5aZjqp0LdiQ/index.m3u8', logo: 'https://i.imgur.com/MKKap2F.png', sort: 253 },
+  { name: 'Coza TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_019/Stream/playlist.m3u8', logo: 'https://i.imgur.com/QVBdpuF.png', sort: 254 },
+  { name: 'Flame TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_010/Stream/playlist.m3u8', logo: 'https://i.imgur.com/ORKcnzr.png', sort: 255 },
+  { name: 'Fortis TV (Nigeria)', group: 'Afrique', playUrl: 'https://stream.fortistv.com/hls/fortis-news/index.m3u8', logo: 'https://i.imgur.com/HoO9Urd.jpg', sort: 256 },
+  { name: 'HMTV (Nigeria)', group: 'Afrique', playUrl: 'https://customer-yzxu6n447dx2x45h.cloudflarestream.com/f255a1e5ef17a8277e15e5f409951e98/manifest/video.m3u8', logo: 'https://watchhmtv.com/hmtv_logo.svg', sort: 257 },
+  { name: 'Itage TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_011/Stream/playlist.m3u8', logo: 'https://i.imgur.com/FP1aUPw.jpg', sort: 258 },
+  { name: 'Kingsview TV (Nigeria)', group: 'Afrique', playUrl: 'https://j78dp6reyq5r-hls-live.5centscdn.com/4896_push_1963_001/00cb1f2e4ff89048f2e77e26940c00e6.sdp/playlist.m3u8', logo: 'https://i.imgur.com/py1XOXX.png', sort: 259 },
+  { name: 'LN247 (Nigeria)', group: 'Afrique', playUrl: 'https://go5lmb6oyawb-hls-live.5centscdn.com/station/3dfd3752af3d7aec5c53992c2da3a316.sdp/playlist.m3u8', logo: 'https://i.imgur.com/s6PUehQ.jpg', sort: 260 },
+  { name: 'LoveWorld Arabic (Nigeria)', group: 'Afrique', playUrl: 'https://go5lm6a6dawb-hls-live.5centscdn.com/lwarabic/53132d996b4263ec0d7b602292c46eaf.sdp/playlist.m3u8', logo: 'https://i.imgur.com/KYMjRjK.png', sort: 261 },
+  { name: 'Master\'s TV (Nigeria)', group: 'Afrique', playUrl: 'https://mn-nl.mncdn.com/commectv_live/masterstv/index.m3u8', logo: '', sort: 262 },
+  { name: 'New Vision TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_027/Stream/playlist.m3u8', logo: '', sort: 263 },
+  { name: 'Phenomenal Life TV (Nigeria)', group: 'Afrique', playUrl: 'https://5be80bd118c27.streamlock.net:433/phenomenaltv/phenomenal/playlist.m3u8', logo: 'https://i.imgur.com/JHbhLuK.jpg', sort: 264 },
+  { name: 'Qausain TV (Nigeria)', group: 'Afrique', playUrl: 'https://acasmedia3.acangroup.org/qausaintv/qausaintv_output/playlist.m3u8', logo: 'https://i.ibb.co/N70QyQ7/Qausain-TV-logo.png', sort: 265 },
+  { name: 'Rapid TV (Nigeria)', group: 'Afrique', playUrl: 'https://stream-hls.castr-cdn.com/6a05a899db0ebd344a759542/live_9655bc604f8211f19e748901a3f596d0/index.m3u8', logo: 'https://i.imgur.com/FkMNcj1.jpeg', sort: 266 },
+  { name: 'Rave TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_039/Stream/playlist.m3u8', logo: 'https://i.imgur.com/pXKQE0G.png', sort: 267 },
+  { name: 'Salvation TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_017/Stream/playlist.m3u8', logo: 'https://i.imgur.com/Nb08dfK.png', sort: 268 },
+  { name: 'Soundcity TV (Nigeria)', group: 'Afrique', playUrl: 'https://cs2.push2stream.com/SOUNDCITY/playlist.m3u8', logo: 'https://i.imgur.com/fKtPcT4.png', sort: 269 },
+  { name: 'Sunna TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_015/Stream/playlist.m3u8', logo: 'https://i.imgur.com/K2Snk2T.png', sort: 270 },
+  { name: 'Synagogue TV (Nigeria)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_038/Stream/playlist.m3u8', logo: 'https://i.imgur.com/MOaBr9M.png', sort: 271 },
+  { name: 'Tele Regency TV (Nigeria)', group: 'Afrique', playUrl: 'https://streams.playtv.com.ng/Tele-Regency_TRTV/index.m3u8', logo: 'https://teleregency.tv/logo-white.png', sort: 272 },
+  { name: 'TVC (Nigeria)', group: 'Afrique', playUrl: 'https://tvce.gridpapaservers.com/TVCSEPT/ngrp:myStream_all/playlist.m3u8', logo: 'https://i.imgur.com/ReV8R5S.png', sort: 273 },
+  { name: 'UTV Africa (Nigeria)', group: 'Afrique', playUrl: 'https://oqgdro3xd4rm-hls-live.5centscdn.com/tfmediacastlivestreamUTV/8f263182c36c7e5c56a986bf770091e3.sdp/playlist.m3u8', logo: 'https://www.utvafrica.com/images/utv-logo.png', sort: 274 },
+  { name: 'Waffi TV (Nigeria)', group: 'Afrique', playUrl: 'https://oqgdro3xd4rm-hls-live.5centscdn.com/waffiitvstreaminglivetfmediacast/e0885d428bea69e372309657f3bd895f.sdp/playlist.m3u8', logo: 'https://i.imgur.com/3uEuzVH.jpeg', sort: 275 },
+  { name: 'Whole Word TV (Nigeria)', group: 'Afrique', playUrl: 'https://mn-nl.mncdn.com/wholewordtv/wholewordtv/index.m3u8', logo: 'https://i.imgur.com/71MRtuK.png', sort: 276 },
+  { name: 'Yobe TV (Nigeria)', group: 'Afrique', playUrl: 'https://oqgdro3xd4rm-hls-live.5centscdn.com/tfmediacastlivestream24/60414fd886a863e5851f4559fb86e7f6.sdp/playlist.m3u8', logo: 'https://ytv.ng/images/yobe/ytv-logo.jpg', sort: 277 },
+  { name: 'Ogun State TV (Nigeria)', group: 'Afrique', playUrl: 'https://hls-live-media-gc.cdn01.net/mpegts/232076_1278310/gNLf8P8wQsQG5Xo6J_cBuA/1796195571/media_mpegts_0.m3u8', logo: 'https://i.imgur.com/5Rmj1Pc.png', sort: 278 },
+  { name: 'Don de Dieu TV (Nigeria)', group: 'Afrique', playUrl: 'https://live.aloreisdigilab.com/master.m3u8', logo: 'https://fan-club-cine.dondedieu.live/assets/logo-tsA66aHQ.jpg', sort: 279 },
+  { name: 'Galaxy TV (Nigeria)', group: 'Afrique', playUrl: 'https://www.galaxytvonline.com/hls/flip/master.m3u8', logo: 'https://i.imgur.com/BV0JuyX.png', sort: 280 },
+  // RW
+  { name: 'BTN TV (Rwanda)', group: 'Afrique', playUrl: 'https://tv.btnrwanda.com:3973/live/btnv2live.m3u8', logo: 'https://i.imgur.com/WmaP8zP.png', sort: 281 },
+  { name: 'Isibo TV (Rwanda)', group: 'Afrique', playUrl: 'https://5c46fa289c89f.streamlock.net/pub2live/myStream/playlist.m3u8', logo: 'https://i.imgur.com/bXhEeTC.png', sort: 282 },
+  { name: 'TV1 (Rwanda)', group: 'Afrique', playUrl: 'https://live.tv1.rw/index.m3u8', logo: 'https://i.imgur.com/nQNOHJx.png', sort: 283 },
+  { name: 'TV10 (Rwanda)', group: 'Afrique', playUrl: 'https://5c46fa289c89f.streamlock.net/pub1live/mystream/playlist.m3u8', logo: 'https://i.imgur.com/DeaWC1N.png', sort: 284 },
+  // SD
+  { name: 'Dabanga TV (Soudan)', group: 'Afrique', playUrl: 'https://hls.dabangasudan.org/hls/stream.m3u8', logo: 'https://i.imgur.com/BH1N6TA.png', sort: 285 },
+  // SL
+  { name: 'Mercy TV (Sierra Leone)', group: 'Afrique', playUrl: 'https://cdn-cloudfront.eu-central-1.prod.ingest.aws-infra.dacast.com/live/bff8bd53-ee89-2c76-6a51-95a0003f7d96/master.m3u8', logo: 'https://i.imgur.com/YPAM74x.jpeg', sort: 286 },
+  // SN
+  { name: 'Louga TV (Sénégal)', group: 'Afrique', playUrl: 'https://stream.sen-gt.com/Mbacke/myStream/playlist.m3u8', logo: 'https://i.ibb.co/xXZ5kFy/unnamed.jpg', sort: 287 },
+  { name: 'TeleMusik Senegal (Sénégal)', group: 'Afrique', playUrl: 'https://58c04fb1d143f.streamlock.net/rezopropartner_1_live/rezopropartner_1_live/playlist.m3u8', logo: 'https://i.imgur.com/dPAPLsd.png', sort: 288 },
+  { name: 'Ahlou Sunnah TV (Sénégal)', group: 'Afrique', playUrl: 'https://tv.sunnahmediagroupe.com/index.m3u8', logo: 'https://sunnahmediagroupe.com/logo.webp', sort: 289 },
+  // SO
+  { name: 'Arlaadi TV (Somalie)', group: 'Afrique', playUrl: 'https://ap02.iqplay.tv:8082/iqb8002/alr114iapp/playlist.m3u8', logo: 'https://i.imgur.com/2tlFMXF.png', sort: 290 },
+  { name: 'Saab TV (Somalie)', group: 'Afrique', playUrl: 'https://ap02.iqplay.tv:8082/iqb8002/s03btv/playlist.m3u8', logo: 'https://i.imgur.com/JEC1J89.png', sort: 291 },
+  { name: 'SNTV Daljir (Somalie)', group: 'Afrique', playUrl: 'https://ap02.iqplay.tv:8082/iqb8002/s2tve/playlist.m3u8', logo: 'https://i.imgur.com/zmVKI26.jpg', sort: 292 },
+  { name: 'Somali National TV (Somalie)', group: 'Afrique', playUrl: 'https://ap02.iqplay.tv:8082/iqb8002/s4ne/playlist.m3u8', logo: 'https://i.imgur.com/2y8gv7V.png', sort: 293 },
+  { name: 'Jubbaland TV (Somalie)', group: 'Afrique', playUrl: 'https://cdn.mediavisionuk.com:9000/jubbaldntv/index.m3u8', logo: 'https://i.imgur.com/SEgEYjV.png', sort: 294 },
+  // TD
+  { name: 'Télé Tchad', group: 'Afrique', playUrl: 'https://strhlslb01.streamakaci.tv/str_tchad_tchad/str_tchad_multi/playlist.m3u8', logo: 'https://i.imgur.com/udSzfHD.png', sort: 295 },
+  // TG
+  { name: 'Chandel TV (Togo)', group: 'Afrique', playUrl: 'https://kali.vdopanel.com:3660/live/vj6jlam1rlive.m3u8', logo: 'https://i.imgur.com/jQO7dVE.png', sort: 296 },
+  { name: 'NW Economie (Togo)', group: 'Afrique', playUrl: 'https://hls.newworldtv.com/nw-economie/video/live.m3u8', logo: 'https://i.imgur.com/OmlFQa8.png', sort: 297 },
+  { name: 'NW Info 2 EN (Togo)', group: 'Afrique', playUrl: 'https://hls.newworldtv.com/nw-info-2/video/live.m3u8', logo: 'https://i.imgur.com/0W4GqFD.png', sort: 298 },
+  { name: 'NW Info FR (Togo)', group: 'Afrique', playUrl: 'https://hls.newworldtv.com/nw-info/video/live.m3u8', logo: 'https://i.imgur.com/UDEY91v.png', sort: 299 },
+  { name: 'NW Magazine (Togo)', group: 'Afrique', playUrl: 'https://hls.newworldtv.com/nw-magazine/video/live.m3u8', logo: 'https://i.imgur.com/RZNJZYN.png', sort: 300 },
+  { name: 'Television Espoir 47 (Togo)', group: 'Afrique', playUrl: 'https://cdn140m.panaccess.com/HLS/Espoir47/index.m3u8', logo: 'https://i.imgur.com/utBh0xL.png', sort: 301 },
+  // TN
+  { name: 'El Watania 1 (Tunisie)', group: 'Afrique', playUrl: 'https://sw1.tanitweb.net/TunisiaTV/_definst_/watania1/chunklist.m3u8', logo: 'https://i.imgur.com/gNr2V14.png', sort: 302 },
+  { name: 'Elyssa TV (Tunisie)', group: 'Afrique', playUrl: 'https://tv.elyssatv.com/live/master.m3u8', logo: 'https://tv.elyssatv.com/logo.png', sort: 303 },
+  // TZ
+  { name: 'Mahaasin TV (Tanzanie)', group: 'Afrique', playUrl: 'https://mahaasintv.livebox.co.in/mahaasintvhls/mahaasintv.m3u8', logo: 'https://i.imgur.com/wdfdKvC.png', sort: 304 },
+  { name: 'Tanzania Safari Channel (Tanzanie)', group: 'Afrique', playUrl: 'https://stream-134630.castr.net/5fe35eae8c53540cab83659a/live_12bb7dc0590211f1951119e8afeb4224/index.m3u8', logo: 'https://i.imgur.com/fcLFYhn.png', sort: 305 },
+  { name: 'TBC1 (Tanzanie)', group: 'Afrique', playUrl: 'https://stream-134630.castr.net/5fe35eae8c53540cab83659a/live_67aeec90584911f1ab60174d68f7c06e/index.fmp4.m3u8', logo: 'https://i.imgur.com/OmiVZ1u.png', sort: 306 },
+  { name: 'TBC2 (Tanzanie)', group: 'Afrique', playUrl: 'https://stream-134630.castr.net/5fe35eae8c53540cab83659a/live_17ad3c50323511f08f79733d2dd68583/index.fmp4.m3u8', logo: 'https://i.imgur.com/VkUJt2q.png', sort: 307 },
+  // UG
+  { name: 'ACW UG TV (Ouganda)', group: 'Afrique', playUrl: 'https://live.acwugtv.com/hls/stream.m3u8', logo: 'https://i.imgur.com/8pzEmcJ.jpeg', sort: 308 },
+  { name: 'Alpha Digital (Ouganda)', group: 'Afrique', playUrl: 'https://streamfi-alphatvdgtl1.zettawiseroutes.com:8181/hls/stream.m3u8', logo: 'https://i.imgur.com/sLt242H.png', sort: 309 },
+  { name: 'BBS TV (Ouganda)', group: 'Afrique', playUrl: 'https://bbstv.ug/hls/ch01/index.m3u8', logo: 'https://i.imgur.com/Hub1AXv.png', sort: 310 },
+  { name: 'BTV (Ouganda)', group: 'Afrique', playUrl: 'https://streamfi-alphadgtl1.zettawiseroutes.com:8181/hls/stream.m3u8', logo: 'https://i.imgur.com/rcHZ1al.png', sort: 311 },
+  { name: 'Bukedde TV 1 (Ouganda)', group: 'Afrique', playUrl: 'https://stream.hydeinnovations.com/bukedde1flussonic/index.m3u8', logo: 'https://i.imgur.com/HFq5QlJ.png', sort: 312 },
+  { name: 'Dream TV (Ouganda)', group: 'Afrique', playUrl: 'https://streamfi-dreamtv1.zettawiseroutes.com:8181/hls/stream.m3u8', logo: 'https://i.imgur.com/XRUDhqQ.png', sort: 313 },
+  { name: 'FORT TV (Ouganda)', group: 'Afrique', playUrl: 'https://fort.co-works.org/memfs/87017643-274a-4bc0-a786-7767a0d159c2.m3u8', logo: 'https://i.ibb.co/4KN5zW9/fort-tv-logo-GENE.png', sort: 314 },
+  { name: 'Glorious Times TV (Ouganda)', group: 'Afrique', playUrl: 'https://gttv-cdn.cybercdn.live/GTTV/Live/playlist.m3u8', logo: 'https://i.imgur.com/F3sH2Zt.jpeg', sort: 315 },
+  { name: 'Gugudde TV (Ouganda)', group: 'Afrique', playUrl: 'https://jk3lzqq4lw79-hls-live.5centscdn.com/gugudde/c9a1fdac6e082dd89e7173244f34d7b3.sdp/chunks.m3u8', logo: 'https://i.imgur.com/XEakc6Q.png', sort: 316 },
+  { name: 'KRC TV (Ouganda)', group: 'Afrique', playUrl: 'https://channels.ad-ug.com/live/ch03/index.m3u8', logo: 'https://i.imgur.com/8c9Uqks.jpeg', sort: 317 },
+  { name: 'KSTV Uganda (Ouganda)', group: 'Afrique', playUrl: 'https://live.esteem.africa/kstv/hls/0/stream.m3u8', logo: 'https://i.imgur.com/MMPzPSl.png', sort: 318 },
+  { name: 'KTV (Ouganda)', group: 'Afrique', playUrl: 'https://stream.kingdommediaug.com/ktv/video.m3u8', logo: 'https://i.imgur.com/IA8Srft.jpg', sort: 319 },
+  { name: 'Rwenzori TV (Ouganda)', group: 'Afrique', playUrl: 'https://stream.rwenzoritv.com:3232/live/rwenzoritvlive.m3u8', logo: 'https://i.imgur.com/qo4QHfz.png', sort: 320 },
+  { name: 'Salt TV (Ouganda)', group: 'Afrique', playUrl: 'https://stream.salttelevision.com/hls/stream.m3u8', logo: 'https://i.imgur.com/AK9nE6Y.png', sort: 321 },
+  { name: 'Spark TV (Ouganda)', group: 'Afrique', playUrl: 'https://ams-2629.antmedia.cloud/LiveApp/streams/spark2026_adaptive.m3u8', logo: 'https://i.imgur.com/c4pthr9.png', sort: 322 },
+  { name: 'Tayari West TV (Ouganda)', group: 'Afrique', playUrl: 'https://stream.hydeinnovations.com/tarari-west/index.m3u8', logo: 'https://i.imgur.com/tbnOtUZ.jpeg', sort: 323 },
+  { name: 'Tooro TV (Ouganda)', group: 'Afrique', playUrl: 'https://media.hydeinnovations.com/Tooro_TV-srt/index.m3u8', logo: 'https://i.imgur.com/2bwPHgZ.png', sort: 324 },
+  { name: 'TV West (Ouganda)', group: 'Afrique', playUrl: 'https://stream.hydeinnovations.com/tvwest-flussonic/index.m3u8', logo: 'https://i.imgur.com/EiJzkIz.png', sort: 325 },
+  { name: 'Wan Luo TV (Ouganda)', group: 'Afrique', playUrl: 'https://stream.hydeinnovations.com/luotv-flussonic/index.m3u8', logo: 'https://i.imgur.com/4PUUp3E.png', sort: 326 },
+  { name: 'Doxa TV (Ouganda)', group: 'Afrique', playUrl: 'https://streamfi-alphadgtl1.zettawiseroutes.com:8181/hls/stream_hd720.m3u8', logo: 'https://i.imgur.com/Lo3PJPA.png', sort: 327 },
+  // ZA
+  { name: 'GNF TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://oqgdrb8my4rm-hls-live.5centscdn.com/GNF02/bcea197d8b00f79cb716c6288a861000.sdp/playlist.m3u8', logo: 'https://i.imgur.com/vCB7u0e.png', sort: 328 },
+  { name: 'NuView TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_002/Stream/playlist.m3u8', logo: 'https://i.imgur.com/dYRJ7F0.png', sort: 329 },
+  { name: 'ROV TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_012/Stream/playlist.m3u8', logo: 'https://i.imgur.com/sbeuEYY.png', sort: 330 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 9;
+export const CATALOG_VERSION = 10;
 // Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
 // identifiées par leur playUrl (idempotent).
 export const CATALOG_RENAMES = [
@@ -211,7 +440,7 @@ export const CATALOG_LOGO_FIXES = Object.fromEntries(
   DEFAULT_CHANNELS.filter((c) => c.logo).map((c) => [c.playUrl, c.logo])
 );
 // Chaînes à ajouter aux bases déjà semées (ids aléatoires, idempotent par playUrl).
-// = toutes les entrées de DEFAULT_CHANNELS ayant sort >= 15 (CNews, CStar et v4).
+// = toutes les entrées de DEFAULT_CHANNELS ayant sort >= 15 (CNews, CStar, v4 et chaînes africaines v10).
 export const CATALOG_URL_ADD = DEFAULT_CHANNELS.filter((c) => Number(c.sort) >= 15);
 // Flux morts à retirer des bases déjà semées.
 export const CATALOG_URL_REMOVE = [

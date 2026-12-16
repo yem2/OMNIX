@@ -524,10 +524,64 @@ export async function runPublicAgent(store, text) {
     return { ok: true, output: 'La console Super Admin et le Terminal CMD sont réservés aux administrateurs de la plateforme (onglet « Super Admin » du menu). En tant qu’utilisateur, tu disposes de la TV en direct, de la VOD, de la musique, des messages, des appels et des publications.' };
   }
   // Chaînes TV : recherche / liste / disponibilité
-  if ((has(/\b(cha[iî]nes?|chaine|tv|canal|canaux|direct|live)\b/) && has(/\b(liste|quelles|quels|combien|affiche|montre|voir|regarder|dispo|disponibles?|trouve|cherche|existe)\b/))
+  const COUNTRY_HINTS = {
+    afrique: ['Afrique'], africaine: ['Afrique'], africaines: ['Afrique'], africain: ['Afrique'], panafricain: ['Afrique'], panafricaine: ['Afrique'],
+    cameroun: ['Cameroun'], camerounaise: ['Cameroun'], camerounaises: ['Cameroun'],
+    senegal: ['Sénégal'], senegalaise: ['Sénégal'], senegalaises: ['Sénégal'],
+    ivoire: ['Côte d’Ivoire', "Côte d'Ivoire"], ivoirienne: ['Côte d’Ivoire', "Côte d'Ivoire"], ivoiriennes: ['Côte d’Ivoire', "Côte d'Ivoire"],
+    congo: ['Congo'], congolaise: ['Congo'], congolaises: ['Congo'],
+    nigeria: ['Nigeria'], nigeriane: ['Nigeria'], nigerianes: ['Nigeria'], nigerian: ['Nigeria'],
+    ghana: ['Ghana'], ghaneenne: ['Ghana'], benin: ['Bénin'], beninoise: ['Bénin'],
+    burkina: ['Burkina'], malienne: ['Mali'], mali: ['Mali'], guinee: ['Guinée'], guineenne: ['Guinée'],
+    togolaise: ['Togo'], togo: ['Togo'], niger: ['Niger'], ethiopie: ['Éthiopie'], kenya: ['Kenya'],
+    ouganda: ['Ouganda'], rwanda: ['Rwanda'], tanzanie: ['Tanzanie'], zambie: ['Zambie'],
+    mozambique: ['Mozambique'], angola: ['Angola'], maroc: ['Maroc'], marocaine: ['Maroc'], algerie: ['Algérie'],
+    tunisie: ['Tunisie'], egypte: ['Égypte'], libye: ['Libye'], somalie: ['Somalie'], tchad: ['Tchad'],
+    soudan: ['Soudan'], mauritanie: ['Mauritanie'], gambie: ['Gambie'], cap: ['Cap-Vert'], namibie: ['Namibie'],
+    malawi: ['Malawi'], zimbabwe: ['Zimbabwe'], afrique_du_sud: ['Afrique du Sud'], sudafricaine: ['Afrique du Sud'],
+  };
+  // Mots-clés complémentaires (les chaînes ne portent pas toujours leur pays dans le nom).
+  // On s'appuie sur l'hébergeur du flux, très discriminant, et jamais sur un nom qui
+  // indique déjà un autre pays (ex. « Dream Channel » ≠ « Dream TV (Ouganda) »).
+  const COUNTRY_CLUES = {
+    Cameroun: { host: /\.cm(\/|:|$)|it-innov\.com/i, name: /crtv|cam ?10|kemet|tr24|allo cin|for you tv|laura dave|dream channel|ctv afrique|balafon|afrique54|afrique media/i },
+    'Côte d’Ivoire': { host: /panaccess\.com\/HLS\/RTVC|evrideo\.tv|albayane\.ci|7info\.net|kaltura\.com\/p\/6234172|rticdn|voozmedia/i, name: /ivoire|\b7 info\b|\brti\b|reflet|rtvc|albayane|champion tv|g-eye|serie max|a12 tv/i },
+    Sénégal: { host: /sen-gt\.com|gmstv|asfiyahi|itv_senegal|playerlive\.nl/i, name: /sénégal|senegal/i },
+    Nigeria: { host: /wazobia\.live|soundcity|gridpapaservers|acnlive|acnn/i, name: /nigeria/i },
+    Ghana: { host: /gtvghana/i, name: /ghana/i },
+    Kenya: { host: /kamemetv|geyetv|royalmedia|pppfan|akilikids/i, name: /kenya/i },
+    'RD Congo': { host: /berosat\.live|evi-tv\.com/i, name: /rd congo/i },
+    'Afrique du Sud': { host: /bokradio/i, name: /afrique du sud/i },
+    Maroc: { host: /easybroadcast\.io|cdnsun|chadatv/i, name: /maroc/i },
+  };
+  const countryHits = (() => {
+    const toks = t.split(/[^a-z0-9]+/).filter(Boolean);
+    const out = new Set();
+    for (const w of toks) if (COUNTRY_HINTS[w]) for (const c of COUNTRY_HINTS[w]) out.add(c);
+    return [...out];
+  })();
+  const asksChannels = has(/\b(cha[iî]nes?|chaine|tv|canal|canaux|direct|live)\b/)
+    && (has(/\b(liste|quelles|quels|combien|affiche|montre|voir|regarder|dispo|disponibles?|trouve|cherche|existe|toutes?|tous?)\b/) || countryHits.length > 0 || raw.length <= 40);
+  if (asksChannels
       || (has(/\b(disponible|disponibles|existe|diffuse|regarder|trouver|chercher)\b/) && /\.|\?/.test(raw) && raw.length <= 80)) {
     const all = (await store.listChannels({ includeInactive: false })).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base', numeric: true }));
     if (/\bcombien\b/.test(t)) return { ok: true, output: `Il y a actuellement ${all.length} chaînes en direct au catalogue OMNIX (onglet TV). Dis-moi un nom ou une catégorie et je regarde si elle est disponible.` };
+    // « toutes les chaînes africaines », « chaînes du Cameroun », « chaînes ivoiriennes »…
+    if (countryHits.length) {
+      const hits = all.filter((c) => {
+        if (countryHits.some((k) => norm(c.name).includes(norm(k)))) return true;
+        for (const k of countryHits) {
+          const re = COUNTRY_CLUES[k]; if (!re) continue;
+          if (re.name && re.name.test(c.name)) return true;
+          if (re.host && re.host.test(String(c.playUrl || '')) && !/\((?!${k})[^)]+\)/.test(c.name)) return true;
+        }
+        return c.group === 'Afrique' && countryHits.includes('Afrique');
+      });
+      if (hits.length) {
+        const names = hits.slice(0, 24).map((c) => c.name).join(', ');
+        return { ok: true, output: `Oui — ${hits.length} chaîne(s) ${countryHits.includes('Afrique') ? 'africaine(s)' : 'de ' + countryHits[0]} au catalogue : ${names}${hits.length > 24 ? '…' : ''}. Ouvre l’onglet TV et filtre par catégorie « Afrique » pour les regarder.` };
+      }
+    }
     const stop = new Set(['chaines', 'chaine', 'tv', 'canal', 'canaux', 'direct', 'live', 'liste', 'quelles', 'quels', 'combien', 'affiche', 'montre', 'voir', 'regarder', 'dispo', 'disponibles', 'disponible', 'trouve', 'trouver', 'cherche', 'chercher', 'existe', 'est', 'sont', 'ce', 'que', 'qu', 'qui', 'tu', 'as', 'y', 'a', 'il', 'les', 'des', 'de', 'du', 'la', 'le', 'en', 'sur', 'omnix', 'quelle', 'dans', 'au', 'aux', 'peut', 'on', 'pour', 'avec', 'moi', 'stp', 'svp', 'diffuse', 'diffusee', 'diffusee', 'maintenant', 'aujourd', 'hui', 'h24', 'faut', 'comment', 'je', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'une', 'un', 'et', 'ou', 'donc', 'mais', 'car', 'ne', 'pas', 'plus', 'bien', 'tres', 'aussi', 'ici', 'la', 'tout', 'tous', 'toute', 'toutes']);
     const kw = t.split(/[^a-z0-9+]+/).filter((w) => w && !stop.has(w) && w.length > 1);
     const key = norm(kw.join(' '));

@@ -92,8 +92,10 @@ export default function OmnixAI() {
           <div key={m.id} style={{ display: 'flex', justifyContent: m.from === 'user' ? 'flex-end' : 'flex-start' }}>
             <div style={{
               maxWidth: '82%', padding: '10px 14px', borderRadius: 16, lineHeight: 1.45,
-              background: m.from === 'user' ? 'var(--accent)' : 'var(--card2, #f1f1f4)',
+              background: m.from === 'user' ? 'var(--a)' : 'var(--card)',
               color: m.from === 'user' ? '#fff' : 'var(--txt)',
+              border: m.from === 'user' ? '1px solid var(--a)' : '1px solid var(--line)',
+              whiteSpace: 'pre-wrap', wordBreak: 'break-word',
               borderBottomRightRadius: m.from === 'user' ? 4 : 16,
               borderBottomLeftRadius: m.from === 'user' ? 16 : 4,
             }}>{m.text}</div>
