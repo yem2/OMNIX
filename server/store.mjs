@@ -192,6 +192,7 @@ export class MemoryStore {
       messages: [...this.convs.values()].reduce((a, c) => a + c.messages.length, 0),
       broadcasts: this.broadcasts.length,
       channels: this.channels.size,
+      storage: 'memory',
     };
   }
   recentActivity(limit = 20) {
@@ -515,7 +516,7 @@ class PgStore {
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
     const tv = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
-    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n) };
+    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n), storage: 'postgres' };
   }
   async recentActivity(limit = 20) {
     const { rows } = await this.pool.query(
