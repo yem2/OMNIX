@@ -116,6 +116,39 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 /* super-admin : empile la colonne latérale sous les utilisateurs sur petit écran */
 @media(max-width:860px){ .admin-grid{grid-template-columns:1fr!important} }
 
+/* ===== Console de supervision (Super Admin) — barre latérale + thème violet ===== */
+.aconsole{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;max-width:1180px;margin:0 auto;align-items:start}
+.acside{position:sticky;top:14px;display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:18px;background:var(--grad);color:#fff;box-shadow:0 12px 30px rgba(91,53,240,.28);max-height:calc(100vh - 28px)}
+.acbrand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;margin:2px 4px 10px}
+.acnav{display:grid;gap:4px}
+.acnav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:rgba(255,255,255,.82);font:inherit;font-weight:600;font-size:14px;text-align:left;padding:11px 12px;border-radius:12px;cursor:pointer}
+.acnav button:hover{background:rgba(255,255,255,.12);color:#fff}
+.acnav button.on{background:#fff;color:#4f35f2;box-shadow:0 6px 14px rgba(0,0,0,.12)}
+.acfoot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.14)}
+.acmain{min-width:0}
+.achead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.achead h1{margin:0;font-size:21px;line-height:1.1}
+.acgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.kpi{position:relative;overflow:hidden;padding:16px;border-radius:18px;background:var(--card);box-shadow:var(--sh)}
+.kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--grad)}
+.ac2{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--field);font-size:12px;color:var(--mut);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:#22c55e}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--mut);font-weight:600}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.barow{display:grid;gap:5px}
+.barow .t{display:flex;justify-content:space-between;font-size:13px}
+.track{height:7px;border-radius:4px;background:var(--field);overflow:hidden}
+.track>span{display:block;height:100%;background:var(--grad);border-radius:4px}
+@media(max-width:860px){
+  .aconsole{grid-template-columns:1fr}
+  .acside{position:static;flex-direction:row;flex-wrap:wrap;align-items:center;max-height:none}
+  .acbrand{width:100%;margin:0 0 4px}
+  .acnav{flex:1;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto}
+  .acfoot{margin:0}
+  .ac2{grid-template-columns:1fr!important}
+}
+
 /* page OMNIX AI : garde la zone de saisie collée en bas sans déborder */
 @media(max-width:560px){
   .ai-input input{font-size:16px}
