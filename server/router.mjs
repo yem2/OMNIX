@@ -136,6 +136,9 @@ async function adminRoute(method, path, ctx) {
   // Chaînes : catalogue + versions originale / française
   if (sub === '/channels' && method === 'GET') return await store.listChannels();
   if (sub === '/channels' && method === 'POST') { const b = await json(ctx); return { id: await store.createChannel(b) }; }
+  if (sub === '/channels/check-all' && method === 'POST') return await store.checkAllChannels();
+  const chk = sub.match(/^\/channels\/([^/]+)\/check$/);
+  if (chk && method === 'POST') return await store.checkChannel(chk[1]);
   const cm = sub.match(/^\/channels\/([^/]+)$/);
   if (cm) {
     if (method === 'PUT') { const b = await json(ctx); return await store.updateChannel(cm[1], b); }

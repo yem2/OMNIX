@@ -11,7 +11,7 @@ type Metrics = { labels: string[]; messages: number[]; conversations: number[] }
 type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number };
 type ACT = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string; is_group?: boolean; conv_name?: string | null; first_name?: string | null; last_name?: string | null; username?: string | null };
 type BC = { id: string; title: string; body: string; createdAt: string };
-type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; created_at?: string };
+type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; last_error?: string | null; checked_at?: string; created_at?: string };
 type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Tab = 'overview' | 'clients' | 'broadcasts' | 'channels' | 'settings';
@@ -36,6 +36,8 @@ export default function Admin() {
   const [q, setQ] = useState('');
   const [cName, setCName] = useState(''); const [cCat, setCCat] = useState(''); const [cOrig, setCOrig] = useState(''); const [cFr, setCFr] = useState('');
   const [rName, setRName] = useState(''); const [rUrl, setRUrl] = useState(''); const [rNote, setRNote] = useState(''); const [rLang, setRLang] = useState('original');
+  const [cFilter, setCFilter] = useState<'all' | 'working' | 'broken' | 'unavailable' | 'unknown'>('all');
+  const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     setErr('');
@@ -75,6 +77,8 @@ export default function Admin() {
     try { await api(E.adminChannelRequests, { method: 'POST', body: { channelName: rName, requestedUrl: rUrl || null, note: rNote || null, language: rLang } }); setRName(''); setRUrl(''); setRNote(''); setRLang('original'); load(); }
     catch (e: any) { setErr(e.message); }
   };
+  const checkOne = async (id: string) => { try { await api(`${E.adminChannelCheck(id)}`, { method: 'POST' }); load(); } catch (e: any) { setErr(e.message); } };
+  const checkAll = async () => { setChecking(true); try { await api(E.adminChannelCheckAll, { method: 'POST' }); load(); } catch (e: any) { setErr(e.message); } finally { setChecking(false); } };
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -83,6 +87,7 @@ export default function Admin() {
   }, [users, q]);
   const top = useMemo(() => [...users].sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
   const maxConv = Math.max(1, ...top.map((u) => u.conversations ?? 0));
+  const brokenUnavailable = useMemo(() => channels.filter((c) => hStatus(c) === 'broken' || hStatus(c) === 'unavailable'), [channels]);
 
   if (err && !stats) return <p className="err muted">{err}</p>;
   if (!stats) return <p className="muted">Chargement…</p>;
@@ -242,6 +247,18 @@ export default function Admin() {
               <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><Icon n="fire" size={16} /> Versions françaises</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => c.has_french).length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>doublées / sous-titrées</span></div>
             </section>
 
+            <section className="acgrid" style={{ marginTop: 14 }}>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><span className="dot" style={{ background: '#22c55e' }} /> Fonctionnent</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => hStatus(c) === 'working').length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>chaînes en ligne</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><span className="dot" style={{ background: '#ef2f4b' }} /> En erreur</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => hStatus(c) === 'broken').length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>à corriger</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><span className="dot" style={{ background: '#9b2cf0' }} /> Indisponibles</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => hStatus(c) === 'unavailable').length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>sans URL</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><span className="dot" style={{ background: '#b45309' }} /> Non vérifiées</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => hStatus(c) === 'unknown').length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>jamais testées</span></div>
+            </section>
+
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 14 }}>
+              <button className="btn" onClick={checkAll} disabled={checking || channels.length === 0}>{checking ? 'Vérification en cours…' : 'Vérifier la santé de toutes les chaînes'}</button>
+              <span className="muted" style={{ fontSize: 12 }}>Sonde chaque flux (original + français) et marque Fonctionne / En erreur / Indisponible.</span>
+            </div>
+
             <div className="ac2">
               <section className="card" style={{ padding: 18 }}>
                 <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="chat" size={18} /> Demandes de chaînes</h2>
@@ -286,10 +303,32 @@ export default function Admin() {
               </section>
             </div>
 
+            {brokenUnavailable.length > 0 && (
+              <section className="card" style={{ padding: 18, marginTop: 16, border: '1px solid #f3c6cf', background: 'linear-gradient(180deg,#fff,#fff6f8)' }}>
+                <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8, color: '#be123c' }}>⚠ Chaînes en erreur / indisponibles ({brokenUnavailable.length})</h2>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {brokenUnavailable.map((ch) => (
+                    <div key={ch.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', borderTop: '1px solid var(--line)', paddingTop: 8, flexWrap: 'wrap' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <b style={{ fontSize: 14 }}>{ch.name || 'Sans nom'}</b> <HealthBadge s={hStatus(ch)} />
+                        {ch.last_error && <div className="err" style={{ fontSize: 12, margin: '2px 0 0' }}>⚠ {ch.last_error}</div>}
+                      </div>
+                      <button className="btn ghost" onClick={() => checkOne(ch.id)} style={{ padding: '6px 10px' }}>Tester</button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <section className="card" style={{ padding: 18, marginTop: 16 }}>
               <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="tv" size={18} /> Catalogue des chaînes &amp; versions</h2>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0 10px' }}>
+                {([['all', 'Toutes', channels.length], ['working', '✓ Fonctionnent', channels.filter((c) => hStatus(c) === 'working').length], ['broken', '⚠ En erreur', channels.filter((c) => hStatus(c) === 'broken').length], ['unavailable', '✕ Indisponibles', channels.filter((c) => hStatus(c) === 'unavailable').length], ['unknown', '? Non vérif.', channels.filter((c) => hStatus(c) === 'unknown').length]] as const).map(([k, label, n]) => (
+                  <button key={k} onClick={() => setCFilter(k)} style={{ border: '1px solid ' + (cFilter === k ? 'var(--a)' : 'var(--line)'), background: cFilter === k ? 'var(--a)' : 'var(--field)', color: cFilter === k ? '#fff' : 'var(--txt)', borderRadius: 16, padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>{label} ({n})</button>
+                ))}
+              </div>
               {channels.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Aucune chaîne au catalogue.</p>}
-              {channels.map((ch) => <ChannelRow key={ch.id} ch={ch} onSave={updChannel} onDelete={delChannel} />)}
+              {channels.filter((c) => cFilter === 'all' || hStatus(c) === cFilter).map((ch) => <ChannelRow key={ch.id} ch={ch} onSave={updChannel} onDelete={delChannel} onCheck={checkOne} />)}
             </section>
           </>
         )}
@@ -379,15 +418,35 @@ function ReqStatus({ s }: { s?: string }) {
   const [t, c, bg] = map[s || 'pending'] || map.pending;
   return <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: bg, color: c, whiteSpace: 'nowrap' }}>{t}</span>;
 }
-function ChannelRow({ ch, onSave, onDelete }: { ch: CH; onSave: (id: string, p: Record<string, unknown>) => void; onDelete: (id: string) => void }) {
+
+// --- Santé des chaînes : état de fonctionnement (disponible / en erreur / indisponible) ---
+type Health = 'working' | 'broken' | 'unavailable' | 'unknown';
+const HEALTH: Record<Health, { label: string; color: string; bg: string }> = {
+  working: { label: 'Fonctionne', color: '#15803d', bg: '#e9f8ef' },
+  broken: { label: 'En erreur', color: '#be123c', bg: '#fdeaee' },
+  unavailable: { label: 'Indisponible', color: '#7a7694', bg: 'var(--field)' },
+  unknown: { label: 'Non vérifié', color: '#b45309', bg: '#fef3e2' },
+};
+function hStatus(ch?: CH): Health {
+  const s = (ch as any)?.status;
+  return (s === 'active' || !s || !HEALTH[s as Health]) ? 'unknown' : (s as Health);
+}
+function HealthBadge({ s }: { s?: string }) {
+  const h = HEALTH[(s as Health)] || HEALTH.unknown;
+  return <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: h.bg, color: h.color, whiteSpace: 'nowrap' }}>{h.label}</span>;
+}
+function ChannelRow({ ch, onSave, onDelete, onCheck }: { ch: CH; onSave: (id: string, p: Record<string, unknown>) => void; onDelete: (id: string) => void; onCheck: (id: string) => void }) {
   const [o, setO] = useState(ch.original_url || '');
   const [f, setF] = useState(ch.french_url || '');
   const same = o === (ch.original_url || '') && f === (ch.french_url || '');
+  const h = hStatus(ch);
   return (
     <div style={{ borderTop: '1px solid var(--line)', padding: '12px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}><b>{ch.name || 'Sans nom'}</b> {ch.category && <span className="muted" style={{ fontSize: 12 }}>· {ch.category}</span>}</div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <HealthBadge s={h} />
+          <button className="btn ghost" onClick={() => onCheck(ch.id)} style={{ padding: '6px 10px' }}>Tester</button>
           <Badge on={ch.has_original} label="Original" />
           <Badge on={ch.has_french} label="FR" />
           <button className="btn ghost" onClick={() => onDelete(ch.id)} aria-label="Supprimer" style={{ padding: '6px 10px' }}><Icon n="out" size={16} /></button>
@@ -397,7 +456,17 @@ function ChannelRow({ ch, onSave, onDelete }: { ch: CH; onSave: (id: string, p: 
         <input value={o} onChange={(e) => setO(e.target.value)} placeholder="URL version originale" style={inp} />
         <input value={f} onChange={(e) => setF(e.target.value)} placeholder="URL version française" style={inp} />
       </div>
-      <button className="btn" style={{ marginTop: 8 }} disabled={same} onClick={() => onSave(ch.id, { originalUrl: o || null, frenchUrl: f || null })}>Enregistrer les versions</button>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+        <select value={h} onChange={(e) => onSave(ch.id, { status: e.target.value })} style={{ ...inp, height: 38, width: 'auto', flex: '1', minWidth: 150 }}>
+          <option value="unknown">Non vérifié</option>
+          <option value="working">Fonctionne</option>
+          <option value="broken">En erreur</option>
+          <option value="unavailable">Indisponible</option>
+        </select>
+        <button className="btn" disabled={same} onClick={() => onSave(ch.id, { originalUrl: o || null, frenchUrl: f || null })}>Enregistrer les versions</button>
+      </div>
+      {ch.last_error && <p className="err" style={{ fontSize: 12, margin: '6px 0 0' }}>⚠ {ch.last_error}</p>}
+      {ch.checked_at && <p className="muted" style={{ fontSize: 11, margin: '2px 0 0' }}>Dernière vérification : {ago(ch.checked_at)}</p>}
     </div>
   );
 }

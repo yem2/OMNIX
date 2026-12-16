@@ -60,5 +60,6 @@ export const E = {
   // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
   adminStats: 'admin/stats', adminUsers: 'admin/users', adminActivity: 'admin/activity', adminMetrics: 'admin/metrics',
   adminChannels: 'admin/channels', adminChannelRequests: 'admin/channel-requests',
+  adminChannelCheck: (id: string) => `admin/channels/${id}/check`, adminChannelCheckAll: 'admin/channels/check-all',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };
