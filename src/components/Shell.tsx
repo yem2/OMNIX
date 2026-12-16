@@ -69,7 +69,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const home = (h: string) => { if (h === '/' && p === '/') refresh(); };
 
   return (
-    <div className={show ? 'shell' + (rail ? ' has-rail' : '') + (reels ? ' is-reels' : '') : 'plain'}>
+    <div className={show ? 'shell' + (rail ? ' has-rail' : '') + (reels ? ' is-reels' : '') + (p.startsWith('/admin') ? ' wide' : '') : 'plain'}>
       {show && (
         <header className={'top' + (reels ? ' hide-m' : '')}>
           <Link href="/" className="brand" aria-label="OMNIX" onClick={() => home('/')}><img src="/logo.svg" alt="OMNIX" /></Link>
