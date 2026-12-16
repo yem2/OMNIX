@@ -553,6 +553,13 @@ export async function routeApi(method, path, ctx) {
       last_error: c.lastError || null, checked_at: c.checkedAt || null,
     }));
   }
+  // Endpoint public : inventaire musique (métadonnées seules, sans source).
+  if (path === '/omnix/music/status' && method === 'GET') {
+    const items = await (await getStore()).listMusic();
+    const byCategory = {};
+    for (const m of items) byCategory[m.category] = (byCategory[m.category] || 0) + 1;
+    return { total: items.length, byCategory, categories: MUSIC_CATEGORIES, items: items.map((m) => ({ id: m.id, archiveId: m.archiveId, title: m.title, artist: m.artist || null, category: m.category })) };
+  }
   // Endpoint public : inventaire VOD (métadonnées seules, sans source) pour vérifier le catalogue.
   if (path === '/omnix/vod/status' && method === 'GET') {
     const items = await (await getStore()).listVod();
