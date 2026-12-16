@@ -7,9 +7,9 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { BRAND } from '@/lib/brand';
 
-type Stats = { users: number; conversations: number; messages: number; broadcasts: number };
+type Stats = { users: number; clients: number; admins: number; conversations: number; messages: number; broadcasts: number };
 type Metrics = { labels: string[]; messages: number[]; conversations: number[] };
-type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number };
+type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; role?: string; conversations?: number };
 type ACT = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string; is_group?: boolean; conv_name?: string | null; first_name?: string | null; last_name?: string | null; username?: string | null };
 type BC = { id: string; title: string; body: string; createdAt: string };
 type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; last_error?: string | null; checked_at?: string; created_at?: string };
@@ -85,10 +85,11 @@ export default function Admin() {
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return users;
-    return users.filter((u) => nameOf(u).toLowerCase().includes(t) || (u.id || '').toLowerCase().includes(t) || (u.username || '').toLowerCase().includes(t));
+    return users
+      .filter((u) => (u.role || 'client') !== 'superadmin')
+      .filter((u) => !t || nameOf(u).toLowerCase().includes(t) || (u.id || '').toLowerCase().includes(t) || (u.username || '').toLowerCase().includes(t));
   }, [users, q]);
-  const top = useMemo(() => [...users].sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
+  const top = useMemo(() => users.filter((u) => (u.role || 'client') !== 'superadmin').sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
   const maxConv = Math.max(1, ...top.map((u) => u.conversations ?? 0));
   const brokenUnavailable = useMemo(() => channels.filter((c) => hStatus(c) === 'broken' || hStatus(c) === 'unavailable'), [channels]);
 
@@ -105,7 +106,7 @@ export default function Admin() {
   const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
 
   const cards = [
-    { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
+    { k: 'clients', label: 'Clients', v: stats.clients, icon: 'users', sub: 'comptes clients' },
     { k: 'conversations', label: 'Conversations', v: stats.conversations, icon: 'chat', sub: 'threads' },
     { k: 'messages', label: 'Messages', v: stats.messages, icon: 'comment', sub: 'échangés' },
     { k: 'broadcasts', label: 'Annonces', v: stats.broadcasts, icon: 'fire', sub: 'diffusées' },

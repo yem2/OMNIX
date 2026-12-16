@@ -51,6 +51,7 @@ class MemoryStore {
   }
   upsertUser(u) {
     if (!u || !u.id) return null;
+    const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const ex = this.users.get(u.id) || {};
     const merged = {
       id: u.id,
@@ -58,6 +59,7 @@ class MemoryStore {
       first_name: u.firstName ?? u.first_name ?? ex.first_name ?? null,
       last_name: u.lastName ?? u.last_name ?? ex.last_name ?? null,
       avatar_url: u.avatarUrl ?? u.avatar_url ?? ex.avatar_url ?? null,
+      role: u.role ?? ex.role ?? (ADMIN_IDS.includes(String(u.id)) ? 'superadmin' : 'client'),
     };
     this.users.set(u.id, merged);
     return merged;
@@ -146,13 +148,16 @@ class MemoryStore {
   }
   listUsers() {
     return [...this.users.values()].map((u) => ({
-      id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, avatarUrl: u.avatar_url,
+      id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, avatarUrl: u.avatar_url, role: u.role || 'client',
       conversations: [...this.convs.values()].filter((c) => c.participants.has(u.id)).length,
     }));
   }
   stats() {
+    const all = [...this.users.values()];
+    const admins = all.filter((u) => u.role === 'superadmin').length;
     return {
-      users: this.users.size, conversations: this.convs.size,
+      users: all.length, clients: all.length - admins, admins,
+      conversations: this.convs.size,
       messages: [...this.convs.values()].reduce((a, c) => a + c.messages.length, 0),
       broadcasts: this.broadcasts.length,
     };
@@ -260,13 +265,19 @@ class PgStore {
     await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS last_error TEXT');
     await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ');
     await this.pool.query("UPDATE channels SET status='unknown' WHERE status IS NULL OR status='active'");
+    // Rôle de compte : un uid présent dans ADMIN_USER_IDS est super-admin, sinon client.
+    await this.pool.query(`ALTER TABLE omnix_users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'client'`);
+    const AIDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (AIDS.length) await this.pool.query('UPDATE omnix_users SET role=\'superadmin\' WHERE id = ANY($1)', [AIDS]);
   }
   async upsertUser(u) {
     if (!u || !u.id) return null;
+    const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const role = u.role || (ADMIN_IDS.includes(String(u.id)) ? 'superadmin' : 'client');
     await this.pool.query(
-      `INSERT INTO omnix_users (id, username, first_name, last_name, avatar_url) VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (id) DO UPDATE SET username=COALESCE(EXCLUDED.username, omnix_users.username), first_name=COALESCE(EXCLUDED.first_name, omnix_users.first_name), last_name=COALESCE(EXCLUDED.last_name, omnix_users.last_name), avatar_url=COALESCE(EXCLUDED.avatar_url, omnix_users.avatar_url)`,
-      [u.id, u.username ?? null, u.firstName ?? u.first_name ?? null, u.lastName ?? u.last_name ?? null, u.avatarUrl ?? u.avatar_url ?? null]
+      `INSERT INTO omnix_users (id, username, first_name, last_name, avatar_url, role) VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (id) DO UPDATE SET username=COALESCE(EXCLUDED.username, omnix_users.username), first_name=COALESCE(EXCLUDED.first_name, omnix_users.first_name), last_name=COALESCE(EXCLUDED.last_name, omnix_users.last_name), avatar_url=COALESCE(EXCLUDED.avatar_url, omnix_users.avatar_url), role=COALESCE(EXCLUDED.role, omnix_users.role)`,
+      [u.id, u.username ?? null, u.firstName ?? u.first_name ?? null, u.lastName ?? u.last_name ?? null, u.avatarUrl ?? u.avatar_url ?? null, role]
     );
     return u.id;
   }
@@ -344,18 +355,22 @@ class PgStore {
   }
   async listUsers() {
     const { rows } = await this.pool.query(
-      `SELECT u.id, u.username, u.first_name, u.last_name, u.avatar_url,
+      `SELECT u.id, u.username, u.first_name, u.last_name, u.avatar_url, u.role,
               (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.user_id=u.id) AS conversations
        FROM omnix_users u ORDER BY u.created_at DESC`
     );
-    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0 }));
+    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, role: r.role || 'client', conversations: Number(r.conversations) || 0 }));
   }
   async stats() {
-    const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users');
+    const u = await this.pool.query("SELECT COUNT(*) AS n FROM omnix_users WHERE role IS DISTINCT FROM 'superadmin'");
+    const a = await this.pool.query("SELECT COUNT(*) AS n FROM omnix_users WHERE role = 'superadmin'");
     const c = await this.pool.query('SELECT COUNT(*) AS n FROM conversations');
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
-    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n) };
+    return {
+      users: Number(u.rows[0].n) + Number(a.rows[0].n), clients: Number(u.rows[0].n), admins: Number(a.rows[0].n),
+      conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n),
+    };
   }
   async recentActivity(limit = 20) {
     const { rows } = await this.pool.query(

@@ -110,6 +110,8 @@ async function adminRoute(method, path, ctx) {
   const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
   // Mode démo (ADMIN_USER_IDS vide) = ouvert ; sinon l'uid doit figurer dans la liste.
   const isAdmin = ADMIN_IDS.length === 0 || ADMIN_IDS.includes(ctx.uid);
+  // Garantir que le compte admin est bien marqué « superadmin » (et non « client »).
+  if (isAdmin) { try { await store.upsertUser({ id: ctx.uid, role: 'superadmin' }); } catch {} }
 
   // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
   if (sub === '/channel-requests' && method === 'POST') {
