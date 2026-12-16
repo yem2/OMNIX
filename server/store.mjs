@@ -290,13 +290,43 @@ export class MemoryStore {
 
   // --- Catalogue "versions" (originale / française) — table `channels` ---
   listChannelCatalog() { return [...this.channelCatalog.values()]; }
+  /** Parité admin → utilisateurs : une entrée du catalogue « versions » doit aussi
+   *  exister comme chaîne TV live (table `tv_channels`) pour être visible côté users. */
+  _mirrorCatalogToChannels(c) {
+    if (!c) return 0;
+    const url = c.french_url || c.original_url || null;
+    if (!url) return 0;
+    const name = String(c.name || '').trim() || 'Chaîne';
+    const group = String(c.category || '').trim() || 'Autres';
+    let n = 0;
+    for (const ch of this.channels.values()) {
+      if (ch.playUrl === url) {
+        if (ch.name !== name || (ch.group || 'Autres') !== group) { ch.name = name; ch.group = group; ch.updatedAt = new Date().toISOString(); n++; }
+        // On respecte le choix explicite fait dans /admin (chaîne déjà active ou désactivée).
+        return n;
+      }
+    }
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    this.channels.set(id, { id, name, group, logo: null, playUrl: url, active: true, sort: 0,
+      health: 'unknown', lastError: null, checkedAt: null, createdAt: now, updatedAt: now });
+    return 1;
+  }
+  syncCatalogToChannels() {
+    let n = 0;
+    for (const c of this.channelCatalog.values()) n += this._mirrorCatalogToChannels(c);
+    return n;
+  }
   createChannelCatalog({ name, category, originalUrl, frenchUrl }) {
     const id = randomUUID();
-    this.channelCatalog.set(id, { id, name: name || '', category: category || null, original_url: originalUrl || null, french_url: frenchUrl || null, has_original: !!originalUrl, has_french: !!frenchUrl, status: 'unknown', last_error: null, checked_at: null, created_at: new Date().toISOString() });
+    const c = { id, name: name || '', category: category || null, original_url: originalUrl || null, french_url: frenchUrl || null, has_original: !!originalUrl, has_french: !!frenchUrl, status: 'unknown', last_error: null, checked_at: null, created_at: new Date().toISOString() };
+    this.channelCatalog.set(id, c);
+    this._mirrorCatalogToChannels(c);
     return id;
   }
   updateChannelCatalog(id, patch) {
     const c = this.channelCatalog.get(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    const prevUrl = c.french_url || c.original_url || null;
     if (patch.name !== undefined) c.name = patch.name;
     if (patch.category !== undefined) c.category = patch.category;
     if (patch.originalUrl !== undefined) { c.original_url = patch.originalUrl || null; c.has_original = !!patch.originalUrl; }
@@ -304,9 +334,19 @@ export class MemoryStore {
     if (patch.status !== undefined) c.status = patch.status;
     if (patch.last_error !== undefined) c.last_error = patch.last_error;
     if (patch.checked_at !== undefined) c.checked_at = patch.checked_at;
+    const nextUrl = c.french_url || c.original_url || null;
+    if (prevUrl && prevUrl !== nextUrl) for (const [cid, ch] of [...this.channels.entries()]) if (ch.playUrl === prevUrl) this.channels.delete(cid);
+    this._mirrorCatalogToChannels(c);
     return c;
   }
-  deleteChannelCatalog(id) { this.channelCatalog.delete(id); return { ok: true }; }
+  deleteChannelCatalog(id) {
+    const c = this.channelCatalog.get(id);
+    this.channelCatalog.delete(id);
+    // Parité : supprimer aussi la chaîne live miroir (si elle existe).
+    const url = c && (c.french_url || c.original_url);
+    if (url) for (const [cid, ch] of [...this.channels.entries()]) if (ch.playUrl === url) this.channels.delete(cid);
+    return { ok: true };
+  }
   async checkChannelCatalog(id) {
     const c = this.channelCatalog.get(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
     const h = await evaluateChannelHealth(c);
@@ -332,7 +372,15 @@ export class MemoryStore {
   }
   setChannelRequestStatus(id, status) {
     const r = this.channelRequests.get(id); if (!r) throw new ApiError(404, 'Demande introuvable');
-    r.status = status; return r;
+    r.status = status;
+    // Parité admin → utilisateurs : une demande approuvée avec URL devient une chaîne live.
+    if (status === 'approved' && r.requested_url) {
+      const url = String(r.requested_url).trim();
+      if (/^https?:\/\//i.test(url) && ![...this.channels.values()].some((c) => c.playUrl === url)) {
+        this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 });
+      }
+    }
+    return r;
   }
 
   // --- VOD (films / séries / animation / anime / classiques 18+) -------------
@@ -738,13 +786,41 @@ class PgStore {
 
   // --- Catalogue "versions" (originale / française) — table `channels` ---
   async listChannelCatalog() { const { rows } = await this.pool.query('SELECT * FROM channels ORDER BY created_at DESC'); return rows; }
+  /** Parité admin → utilisateurs : une entrée du catalogue « versions » est aussi
+   *  publiée dans `tv_channels` (chaîne TV live visible côté users). Idempotent par URL. */
+  async mirrorCatalogToChannels(c) {
+    if (!c) return 0;
+    const url = c.french_url || c.original_url || null;
+    if (!url) return 0;
+    const name = String(c.name || '').trim() || 'Chaîne';
+    const group = String(c.category || '').trim() || 'Autres';
+    const ex = await this.pool.query('SELECT id FROM tv_channels WHERE play_url=$1 LIMIT 1', [url]);
+    if (ex.rows.length) {
+      const r = await this.pool.query('UPDATE tv_channels SET name=$2, grp=$3, updated_at=now() WHERE id=$1 AND (name IS DISTINCT FROM $2 OR grp IS DISTINCT FROM $3)', [ex.rows[0].id, name, group]);
+      return r.rowCount || 0;
+    }
+    const ins = await this.pool.query(
+      'INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort) SELECT $1,$2,$3,$4,$5,$6,$7 WHERE NOT EXISTS (SELECT 1 FROM tv_channels WHERE play_url=$5)',
+      [randomUUID(), name, group, null, url, true, 0]
+    );
+    return ins.rowCount || 0;
+  }
+  async syncCatalogToChannels() {
+    const { rows } = await this.pool.query('SELECT * FROM channels');
+    let n = 0;
+    for (const c of rows) n += await this.mirrorCatalogToChannels(c);
+    return n;
+  }
   async createChannelCatalog(b) {
     const id = randomUUID();
     await this.pool.query('INSERT INTO channels (id,name,category,original_url,french_url,has_original,has_french,status,last_error,checked_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [id, b.name || null, b.category || null, b.originalUrl || null, b.frenchUrl || null, !!b.originalUrl, !!b.frenchUrl, b.status || 'unknown', null, null]);
+    try { await this.mirrorCatalogToChannels({ name: b.name, category: b.category, original_url: b.originalUrl || null, french_url: b.frenchUrl || null }); } catch {}
     return id;
   }
   async updateChannelCatalog(id, patch) {
+    const prev = (await this.pool.query('SELECT original_url, french_url FROM channels WHERE id=$1', [id])).rows[0];
+    const prevUrl = prev ? (prev.french_url || prev.original_url || null) : null;
     const sets = []; const vals = []; let i = 1;
     const add = (col, val) => { sets.push(`${col}=$${i}`); vals.push(val); i++; };
     if (patch.name !== undefined) add('name', patch.name);
@@ -758,9 +834,18 @@ class PgStore {
     vals.push(id);
     await this.pool.query(`UPDATE channels SET ${sets.join(',')} WHERE id=$${i}`, vals);
     const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]);
+    const nextUrl = rows[0] ? (rows[0].french_url || rows[0].original_url || null) : null;
+    if (prevUrl && prevUrl !== nextUrl) { try { await this.pool.query('DELETE FROM tv_channels WHERE play_url=$1', [prevUrl]); } catch {} }
+    try { await this.mirrorCatalogToChannels(rows[0]); } catch {}
     return rows[0];
   }
-  async deleteChannelCatalog(id) { await this.pool.query('DELETE FROM channels WHERE id=$1', [id]); return { ok: true }; }
+  async deleteChannelCatalog(id) {
+    const cur = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]);
+    await this.pool.query('DELETE FROM channels WHERE id=$1', [id]);
+    const url = cur.rows[0] && (cur.rows[0].french_url || cur.rows[0].original_url);
+    if (url) { try { await this.pool.query('DELETE FROM tv_channels WHERE play_url=$1', [url]); } catch {} }
+    return { ok: true };
+  }
   async checkChannelCatalog(id) {
     const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]);
     const c = rows[0]; if (!c) throw new ApiError(404, 'Chaîne introuvable');
@@ -790,7 +875,18 @@ class PgStore {
   async setChannelRequestStatus(id, status) {
     await this.pool.query('UPDATE channel_requests SET status=$2 WHERE id=$1', [id, status]);
     const { rows } = await this.pool.query('SELECT * FROM channel_requests WHERE id=$1', [id]);
-    return rows[0];
+    const r = rows[0];
+    // Parité admin → utilisateurs : une demande approuvée avec URL devient une chaîne live.
+    if (r && status === 'approved' && r.requested_url) {
+      const url = String(r.requested_url).trim();
+      if (/^https?:\/\//i.test(url)) {
+        const ex = await this.pool.query('SELECT 1 FROM tv_channels WHERE play_url=$1 LIMIT 1', [url]);
+        if (!ex.rows.length) {
+          try { await this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 }); } catch {}
+        }
+      }
+    }
+    return r;
   }
 
   // --- VOD (films / séries / animation / anime / classiques 18+) -------------
@@ -901,6 +997,8 @@ export async function getStore() {
       catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
       try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
       catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
+      try { const n = await _store.syncCatalogToChannels(); if (n) console.log(`[omnix] Catalogue admin → chaînes live (${n})`); }
+      catch (e) { console.error('[omnix] Synchro catalogue → chaînes impossible :', e.message); }
       try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
       catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
       return _store;
@@ -913,6 +1011,8 @@ export async function getStore() {
   catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
   try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
   catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
+  try { const n = await _store.syncCatalogToChannels(); if (n) console.log(`[omnix] Catalogue admin → chaînes live (${n})`); }
+  catch (e) { console.error('[omnix] Synchro catalogue → chaînes impossible :', e.message); }
   try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
   catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
   return _store;
