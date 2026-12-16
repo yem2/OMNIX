@@ -140,13 +140,60 @@ export const DEFAULT_CHANNELS = [
   // --- Info internationale (anglais, flux officiels) ---
   { name: 'TRT World', group: 'Info', playUrl: 'https://tv-trtworld.medya.trt.com.tr/master.m3u8', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/TRT_World.svg/960px-TRT_World.svg.png', sort: 107 },
   { name: 'CNA (Channel News Asia)', group: 'Info', playUrl: 'https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8', logo: 'https://codeit.al/wp-content/uploads/2020/08/cna.png', sort: 108 },
+
+  // --- Vague 5 : chaînes publiques gratuites supplémentaires (iptv-org, flux éditeurs) ---
+  { name: 'BFM2', group: 'Info', playUrl: 'https://d1ib1gsg71oarf.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-scp7wda722jph/BFM2_FR.m3u8', logo: 'https://alloforfait.fr/wp-content/uploads/2024/03/logo-bfm2-300x200.jpg', sort: 109 },
+  { name: 'BFM Business', group: 'Info', playUrl: 'https://live-cdn-stream-euw1.bfmb.bct.nextradiotv.com/master.m3u8', logo: 'https://i.imgur.com/psqIHn4.png', sort: 110 },
+  { name: 'BFM Lyon', group: 'Info', playUrl: 'https://live-cdn-bfmtvlyo-euw1.bfmtv.bct.nextradiotv.com/master.m3u8', logo: 'https://i.imgur.com/0uiiZRo.png', sort: 111 },
+  { name: 'Brionnais TV', group: 'Info', playUrl: 'https://stream2.mandarine.media/brionnaistv/brionnaistv/playlist.m3u8', logo: 'https://i.imgur.com/y94bhqX.jpg', sort: 112 },
+  { name: 'Cannes Lérins TV', group: 'Info', playUrl: 'https://vdo2.pro-fhi.net:3628/live/uppodsfqlive.m3u8', logo: 'https://i.imgur.com/atlgnum.png', sort: 113 },
+  { name: 'DBM TV', group: 'Divertissement', playUrl: 'https://dbmtv.vedge.infomaniak.com/livecast/dbmtv/playlist.m3u8', logo: 'https://i.imgur.com/ab6p2SW.png', sort: 114 },
+  { name: 'Evandis Gospel TV', group: 'Divertissement', playUrl: 'https://evandis.streamakaci.tv/str_evandis_evandis/str_evandis_multi/playlist.m3u8', logo: 'https://i.imgur.com/v8TiqhH.png', sort: 115 },
+  { name: 'France 3 Cote d\'Azur', group: 'Info', playUrl: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/france_3_nice/live.livx/playlist.m3u8', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/75/France_3_Rh%C3%B4ne-Alpes_-_Logo_2018.svg', sort: 116 },
+  { name: 'Francophonie24', group: 'Info', playUrl: 'https://5421175365ea3.streamlock.net/live/smil:switch.smil/playlist.m3u8', logo: 'https://i.imgur.com/uM1v1sd.png', sort: 117 },
+  { name: 'Generations TV', group: 'Musique', playUrl: 'https://event.vedge.infomaniak.com/livecast/ik:generation-tv/manifest.m3u8', logo: 'https://i.imgur.com/NgBrDMe.png', sort: 118 },
+  { name: 'ILTV', group: 'Info', playUrl: 'https://live.creacast.com/iltv/smil:iltv.smil/playlist.m3u8', logo: 'https://i.imgur.com/fVhrJHK.png', sort: 119 },
+  { name: 'Le Figaro IDF', group: 'Info', playUrl: 'https://figarotv-live.freecaster.com/live/freecaster/figarotv.m3u8', logo: 'https://i.imgur.com/a8RuRUQ.png', sort: 120 },
+  { name: 'Monte Carlo Digital Television', group: 'Divertissement', playUrl: 'https://fl718492-exthls-p1.flovp.com/fl718492/live/live.m3u8', logo: 'https://i.imgur.com/99h8F1y.jpeg', sort: 121 },
+  { name: 'Puissance TV', group: 'Divertissement', playUrl: 'https://event.vedge.infomaniak.com/livecast/ik:puissancetelevision/manifest.m3u8', logo: 'https://pbs.twimg.com/profile_images/1274572654016675842/A6v8Qo_X_400x400.jpg', sort: 122 },
+  { name: 'Sony One Blacklist', group: 'Divertissement', playUrl: 'https://06cb85ad6ccb4a6b97f561e62d16ad3f.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-822-FR-SONYONETHEBLACKLIST-LG_FR/playlist.m3u8', logo: 'https://i.imgur.com/uJC8rXr.png', sort: 123 },
+  { name: 'Sony One Favoris', group: 'Divertissement', playUrl: 'https://49d735318d6b4c30a24a7997ea594e1b.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-820-FR-SONYONEFAVORIS-LG_FR/playlist.m3u8', logo: 'https://i.imgur.com/RO4AM4b.png', sort: 124 },
+  { name: 'Sony One Hits Action', group: 'Divertissement', playUrl: 'https://5098a8b860504a3690fd2e7c0a18d68f.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-817-FR-SONYONEHITSACTION-LG_FR/playlist.m3u8', logo: 'https://i.imgur.com/pXsZEsR.png', sort: 125 },
+  { name: 'Sony One Hits Comedie', group: 'Divertissement', playUrl: 'https://7aa9671895264ec9a384dfed1b992171.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-818-FR-SONYONEHITSCOMDIE-LG_FR/playlist.m3u8', logo: 'https://i.imgur.com/8sHuxxS.png', sort: 126 },
+  { name: 'Tebeo TV', group: 'Info', playUrl: 'https://tebeo.streamakaci.tv/tebeo/tebeo-multi/playlist.m3u8', logo: 'https://i.imgur.com/WdZWBEd.png', sort: 127 },
+  { name: 'TV3V', group: 'Info', playUrl: 'https://tv3v.live-kd.com/live/tv3v/livestream/index.m3u8', logo: 'https://i.ibb.co/X2yd0zL/logo-tv3v.jpg', sort: 128 },
+  { name: 'TV5MONDE Chefs', group: 'Documentaire', playUrl: 'https://tvf-tv5ch.otteravision.com/tvf/tv5ch/tv5ch.m3u8', logo: 'https://psi.tv5monde.com/media/static/default/lives/tv5monde-chef.png', sort: 129 },
+  { name: 'TV5Monde Info', group: 'Info', playUrl: 'https://tvf-tvfm.otteravision.com/tvf/tvfm/tvfm_720.m3u8', logo: 'https://i.imgur.com/AJx5Fy2.png', sort: 130 },
+  { name: 'TV7 Colmar', group: 'Info', playUrl: 'https://tv7.live-kd.com/live/tv7/livestream/playlist.m3u8', logo: 'https://i.imgur.com/kSdGi43.png', sort: 131 },
+  { name: 'TV78', group: 'Info', playUrl: 'https://streamtv.cdn.dvmr.fr/TV78/ngrp:tv78.stream_all/master.m3u8', logo: 'https://i.imgur.com/stzE1Ij.png', sort: 132 },
+  { name: 'TV Alsace', group: 'Info', playUrl: 'https://tvs.kasumay.international/hls/radioalsace.m3u8', logo: 'https://academie.kasumay.international/ico/radioalsace.png', sort: 133 },
+  { name: 'TV Mulhouse', group: 'Info', playUrl: 'https://tvs.kasumay.international/hls/radiomulhouse.m3u8', logo: 'https://academie.kasumay.international/ico/radiomulhouse.png', sort: 134 },
+  { name: 'TVR (Bretagne)', group: 'Info', playUrl: 'https://streamtv.cdn.dvmr.fr/TVR/ngrp:tvr.stream_all/master.m3u8', logo: 'https://www.tvr.bzh/favicon-1024.png', sort: 135 },
+  { name: 'Sud1ere', group: 'Info', playUrl: 'https://edge20.vedge.infomaniak.com/livecast/ik:33dm08/manifest.m3u8', logo: 'https://i.imgur.com/kBlGH1K.png', sort: 136 },
+  { name: 'ACN TV', group: 'Afrique', playUrl: 'https://cdn.acnlive.net/LiveApp/streams/hold_the_line.m3u8', logo: 'https://i.imgur.com/aZyKsyN.png', sort: 137 },
+  { name: 'Afrique54 TV', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8318/8318/playlist.m3u8', logo: 'https://i.imgur.com/WIaRpiS.png', sort: 138 },
+  { name: 'Afrique Media', group: 'Afrique', playUrl: 'https://cloud.odysee.live/content/fe06b3cdc9412e359368b2455b6ea5e93856e382/master.m3u8', logo: 'https://i.imgur.com/spQgX7X.png', sort: 139 },
+  { name: 'For You TV', group: 'Afrique', playUrl: 'https://stream.az-multimedia.com:3325/live/foryoutvlive.m3u8', logo: 'https://i.imgur.com/1oMboXL.png', sort: 140 },
+  { name: 'Kemet TV', group: 'Afrique', playUrl: 'https://kemettv.cm/memfs/4e7fb105-9f92-4e8d-a7cd-09923f17a577.m3u8', logo: 'https://i.imgur.com/NZ0YqOb.jpeg', sort: 141 },
+  { name: 'TR24', group: 'Afrique', playUrl: 'https://stream.it-innov.com/tr24/index.m3u8', logo: 'https://i.ibb.co/fQrBY1M/tr24-telepack.jpg', sort: 142 },
+  { name: 'Champion TV', group: 'Afrique', playUrl: 'https://stream.berosat.live/hls/champion-tv/champion-tv.m3u8', logo: 'https://i.imgur.com/WjHSrHN.png', sort: 143 },
+  { name: 'Miracle TV+', group: 'Afrique', playUrl: 'https://strhlslb01.streamakaci.tv/str_mtv_mtv/str_mtv_multi/playlist.m3u8', logo: 'https://i.imgur.com/AQ60OYO.png', sort: 144 },
+  { name: 'REFLET TV', group: 'Afrique', playUrl: 'https://edge-a3.evrideo.tv/8f37c9f0-fe22-44f4-b64a-76ad11730daf_1000026630_HLS/manifest.m3u8', logo: 'https://i.imgur.com/EauXR22.png', sort: 145 },
+  { name: 'RTI 1', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8336/8336/playlist.m3u8', logo: 'https://i.imgur.com/TybQZQS.png', sort: 146 },
+  { name: 'Serie Max', group: 'Divertissement', playUrl: 'https://video1.getstreamhosting.com:1936/8330/8330/playlist.m3u8', logo: 'https://i.imgur.com/GaRQXHT.png', sort: 147 },
+  { name: 'TV Al Bayane', group: 'Afrique', playUrl: 'https://api.albayane.ci/streams/tv/playlist.m3u8', logo: 'https://i.imgur.com/Xs9oEG8.png', sort: 148 },
+  { name: 'GTV', group: 'Afrique', playUrl: 'https://g2qd3exjy7an-hls-live.5centscdn.com/gtvghana/ghanaweb.stream/playlist.m3u8', logo: 'https://i.imgur.com/5cFLWKO.png', sort: 149 },
+  { name: 'OTV', group: 'Afrique', playUrl: 'https://5dcabf026b188.streamlock.net/OceansTV/livestream/playlist.m3u8', logo: 'https://pbs.twimg.com/profile_images/1034118312437919744/emeWo-ag_400x400.jpg', sort: 150 },
+  { name: 'Inooro TV', group: 'Afrique', playUrl: 'https://live-onesignal.royalmedia.co.ke/live/T-MxRsFebq6zx7k2QFMbLw.m3u8', logo: 'https://i.imgur.com/5qFJtmo.png', sort: 151 },
+  { name: 'Wazobia Max TV Port Harcourt', group: 'Afrique', playUrl: 'https://wazobia.live:8333/channel/wmaxph.m3u8', logo: 'https://rndcdn.dstv.com/dstvcms/2016/10/20/WazobiaMaz_new4-4logo_001_xlrg.png', sort: 152 },
+  { name: 'LoveworldSAT', group: 'Afrique', playUrl: 'https://cdnstack.internetmultimediaonline.org/lwsat/lwsat.stream/index.m3u8', logo: 'https://i.imgur.com/Fg65XCS.png', sort: 153 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 7;
+export const CATALOG_VERSION = 8;
 // Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
 // identifiées par leur playUrl (idempotent).
 export const CATALOG_RENAMES = [

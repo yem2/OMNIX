@@ -177,3 +177,20 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 @media(max-width:560px){
   .ai-input input{font-size:16px}
 }
+
+/* ===== Terminal CMD (super-admin) ===== */
+.cmd-out{height:min(52vh,440px);overflow:auto;padding:14px 16px;background:#0b0f19;color:#dbe6ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55}
+.cmd-line{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
+.cmd-line pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit}
+.cmd-p{color:#8be9a8;flex:none;user-select:none}
+.cmd-p.ok{color:#7dd3fc}
+.cmd-p.bad{color:#fb7185}
+.cmd-line.in{color:#fff}
+.cmd-line.err{color:#fda4af}
+.cmd-line.sys{color:#8b9ac4}
+.cmd-tips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);background:var(--field)}
+.cmd-tip{border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-size:11.5px;padding:4px 9px;border-radius:999px;cursor:pointer}
+.cmd-tip:hover{color:var(--txt);border-color:var(--a)}
+.cmd-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--card)}
+.cmd-bar input{flex:1;min-width:0;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.cmd-bar .btn{flex:none}

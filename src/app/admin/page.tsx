@@ -1,8 +1,8 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/Icons';
-import { api, ago } from '@/lib/api';
+import { api, ago, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { BRAND } from '@/lib/brand';
@@ -16,7 +16,7 @@ type CH = { id: string; name?: string; category?: string | null; original_url?: 
 type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Ch = { id: string; name: string; group?: string; logo?: string | null; playUrl: string; active?: boolean; sort?: number; health?: string; lastError?: string | null; checkedAt?: string | null };
-type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'settings';
+type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'settings' | 'terminal';
 type VItem = { id: string; archiveId: string; title: string; category: string; kind: string; year?: number | null; license?: string | null; description?: string | null; active?: boolean; sort?: number; thumbnail?: string };
 
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
@@ -183,8 +183,9 @@ export default function Admin() {
     { id: 'channels', label: 'Chaînes & versions', icon: 'comment' },
     { id: 'broadcasts', label: 'Annonces', icon: 'fire' },
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
+    { id: 'terminal', label: 'Terminal CMD', icon: 'spark' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -565,6 +566,8 @@ export default function Admin() {
           </section>
         )}
 
+        {tab === 'terminal' && <CmdTerminal onChanged={load} />}
+
         <p className="foot">Console de supervision {BRAND.short} — backend natif Vercel (Postgres / Neon).</p>
       </div>
     </div>
@@ -659,5 +662,89 @@ function Toggle({ label, desc, on, onClick }: { label: string; desc?: string; on
         <span style={{ position: 'absolute', top: 2, left: on ? 21 : 2, width: 21, height: 21, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
       </span>
     </button>
+  );
+}
+
+// --- Terminal CMD super-admin : console interactive avec l'agent OMNIX --------
+type CmdLine = { id: number; kind: 'in' | 'out' | 'err' | 'sys'; text: string; at: string };
+const CMD_TIPS = ['help', 'status', 'channels list canal', 'channels health', 'requests list pending', 'catalog sync', 'settings show', 'agent canal+ ?'];
+function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
+  const [lines, setLines] = useState<CmdLine[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [hist, setHist] = useState<string[]>([]);
+  const [hi, setHi] = useState(-1);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inpRef = useRef<HTMLInputElement>(null);
+  const idRef = useRef(1);
+  const push = useCallback((L: Omit<CmdLine, 'id' | 'at'>[]) => {
+    setLines((prev) => [...prev, ...L.map((x) => ({ ...x, id: idRef.current++, at: new Date().toLocaleTimeString('fr-FR') }))].slice(-400));
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      push([{ kind: 'sys', text: 'OMNIX · Terminal CMD super-admin — tapez « help » pour la liste des commandes, ou écrivez directement à l\'agent.' }]);
+      try {
+        const h = await api<any>(E.adminCmdHistory, { query: { limit: 20 } });
+        if (!alive) return;
+        const arr = list<any>(h);
+        if (arr.length) push(arr.map((x) => ({ kind: 'sys' as const, text: `↺ ${String(x.cmd)}` })));
+      } catch {}
+    })();
+    return () => { alive = false; };
+  }, [push]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [lines, busy]);
+  useEffect(() => { inpRef.current?.focus(); }, []);
+
+  const run = async (raw?: string) => {
+    const cmd = (raw ?? input).trim();
+    if (!cmd || busy) return;
+    setInput(''); setHi(-1);
+    setHist((h) => [cmd, ...h.filter((x) => x !== cmd)].slice(0, 60));
+    push([{ kind: 'in', text: cmd }]);
+    setBusy(true);
+    try {
+      const r = await api<any>(E.adminCmd, { method: 'POST', body: { cmd } });
+      push([{ kind: r?.ok === false ? 'err' : 'out', text: String(r?.output ?? '(aucune sortie)') }]);
+      if (onChanged) onChanged();
+    } catch (e: any) { push([{ kind: 'err', text: '✗ ' + (e?.message || 'Erreur') }]); }
+    finally { setBusy(false); inpRef.current?.focus(); }
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); run(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!hist.length) return; const n = Math.min(hist.length - 1, hi + 1); setHi(n); setInput(hist[n]); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi <= 0) { setHi(-1); setInput(''); return; } const n = hi - 1; setHi(n); setInput(hist[n]); }
+  };
+  const clear = () => setLines([{ id: idRef.current++, at: new Date().toLocaleTimeString('fr-FR'), kind: 'sys', text: 'Console effacée. Tapez « help ». ' }]);
+
+  return (
+    <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 14 }}>Terminal CMD</b>
+        <span className="pill" style={{ height: 24, fontSize: 11 }}><span className="dot" style={{ background: busy ? '#b45309' : '#22c55e' }} /> {busy ? 'Exécution…' : 'Connecté'}</span>
+        <span style={{ marginLeft: 'auto' }} />
+        <button className="btn ghost" onClick={clear} style={{ padding: '6px 10px', fontSize: 12 }}>Effacer</button>
+      </div>
+      <div className="cmd-out" role="log" aria-live="polite" onClick={() => inpRef.current?.focus()}>
+        {lines.map((l) => (
+          <div key={l.id} className={`cmd-line ${l.kind}`}>
+            {l.kind === 'in' ? <span className="cmd-p">admin@omnix:~$ </span> : l.kind === 'out' ? <span className="cmd-p ok">omnix&gt; </span> : l.kind === 'err' ? <span className="cmd-p bad">erreur&gt; </span> : null}
+            <pre>{l.text}</pre>
+          </div>
+        ))}
+        {busy && <div className="cmd-line sys"><span className="cmd-p">…</span></div>}
+        <div ref={endRef} />
+      </div>
+      <div className="cmd-tips">
+        {CMD_TIPS.map((t) => <button key={t} className="cmd-tip" onClick={() => run(t)}>{t}</button>)}
+      </div>
+      <div className="cmd-bar">
+        <span className="cmd-p">admin@omnix:~$</span>
+        <input ref={inpRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
+          placeholder="Commande, ou message pour l'agent…" spellCheck={false} autoComplete="off" aria-label="Commande" />
+        <button className="btn" disabled={busy || !input.trim()} onClick={() => run()}>Entrée ↵</button>
+      </div>
+    </section>
   );
 }

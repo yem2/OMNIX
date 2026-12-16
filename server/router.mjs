@@ -13,6 +13,7 @@ import { VOD_CATEGORIES } from './vod-default.mjs';
 import { MUSIC_CATEGORIES } from './music-default.mjs';
 import { listArchiveAudio, AudioError } from './archive-audio.mjs';
 import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
+import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 
 function readRawFrom(ctx) { return ctx.raw(); }
 async function json(ctx) {
@@ -322,6 +323,287 @@ async function vodRoute(method, path, ctx) {
   throw new ApiError(404, `VOD : ${method} ${path}`);
 }
 
+
+// --- Console CMD super-admin (/omnix/admin/cmd) ------------------------------
+// Interpréteur de commandes whitelistées qui agissent RÉELLEMENT sur le store
+// (chaînes TV, demandes, réglages, annonces, VOD, musique) + boîte aux lettres
+// « agent » (messages libres enregistrés dans omnix_docs et traités par le
+// répondeur OMNIX AI, ou par un modèle externe si AI_API_URL/AI_API_KEY sont définis).
+function cmdTokens(line) {
+  const out = []; let cur = ''; let q = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === q) q = null; else cur += ch; continue; }
+    if (ch === '"' || ch === "'") { q = ch; continue; }
+    if (/\s/.test(ch)) { if (cur) { out.push(cur); cur = ''; } continue; }
+    cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function normName(x) {
+  return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)/g, ' ').replace(/\b(1080p|720p|576p|540p|480p|360p|240p)\b/g, ' ')
+    .replace(/[^a-z0-9+]+/g, ' ').trim();
+}
+function agentLocalReply(text) {
+  const q = String(text || '').toLowerCase();
+  const has = (...w) => w.some((x) => q.includes(x));
+  if (has('canal+', 'canal +', 'canal plus', 'ciné+', 'cine+', 'planète+', 'canal j', 'canalj')) {
+    return [
+      "Canal+ : les chaînes du groupe ne diffusent en clair que leurs gratuites de la TNT (CNews, CStar), déjà au catalogue.",
+      "Canal+ Premium, Ciné+, Canal J, Planète+ sont chiffrées (MyCanal/DRM) ou issues de sources piratées : OMNIX ne les référence pas.",
+      "Voies légales : (1) demander la chaîne avec une URL licenciée que vous fournissez (« Demander une chaîne »),",
+      "(2) importer votre propre playlist/abonnement dans l'onglet TV ▸ Ma playlist.",
+    ].join('\n');
+  }
+  if (has('chaîne', 'chaine', 'tv', 'ajouter', 'flux')) {
+    return "Pour ajouter une chaîne : `channels add \"Nom\" https://.../live.m3u8 Groupe`, puis `channels health <nom>` pour tester le flux. `catalog sync` réinjecte les chaînes du catalogue par défaut absentes de la base.";
+  }
+  if (has('statut', 'status', 'santé', 'état', 'situation')) {
+    return "Tapez `status` pour l'état de la plateforme, `channels health` pour sonder tous les flux, `users list` pour les comptes.";
+  }
+  if (has('aide', 'help', 'commande')) {
+    return "Tapez `help` pour la liste complète des commandes (channels, requests, catalog, broadcast, settings, vod, music, agent, inbox).";
+  }
+  return "Message enregistré pour l'agent OMNIX. Tapez `help` pour les commandes disponibles, ou `agent <message>` pour échanger.";
+}
+async function agentModelReply(text, context) {
+  const url = process.env.AI_API_URL || '';
+  const key = process.env.AI_API_KEY || '';
+  if (!url || !key) return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const r = await fetch(url, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: process.env.AI_MODEL || 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: 'Tu es l\'assistant super-admin d\'OMNIX (réseau social, TV en direct, VOD, musique). Réponds en français, court et concret. Contexte plateforme : ' + context },
+          { role: 'user', content: String(text).slice(0, 2000) },
+        ],
+      }),
+    });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const msg = j?.choices?.[0]?.message?.content || j?.content?.[0]?.text || null;
+    return msg ? String(msg).slice(0, 4000) : null;
+  } catch { return null; }
+}
+async function cmdHelp() {
+  return [
+    'Commandes disponibles :',
+    '  help                               cette aide',
+    '  status                             état de la plateforme (base, catalogues, santé TV)',
+    '  whoami                             votre identifiant et votre rôle',
+    '  channels list [filtre]             liste les chaînes TV (filtre = nom ou groupe)',
+    '  channels add "Nom" <url> [groupe]  ajoute une chaîne au catalogue live',
+    '  channels on|off <nom-ou-id>        active / désactive une chaîne',
+    '  channels rm <nom-ou-id>            supprime une chaîne',
+    '  channels health [nom-ou-id]        sonde un flux (ou tous) : working / broken',
+    '  catalog sync                       ajoute les chaînes par défaut absentes de la base',
+    '  requests list [pending|approved|rejected]   demandes de chaînes des utilisateurs',
+    '  requests approve <id> [url]        accepte une demande (crée la chaîne + l\'envoie à l\'utilisateur)',
+    '  requests reject <id>               refuse une demande',
+    '  broadcast "Titre" "Message"        diffuse une annonce à tous les clients',
+    '  settings show                      paramètres de la plateforme',
+    '  settings set <clé> <on|off>        maintenance | signupOpen | broadcastBanner',
+    '  vod list [catégorie]               catalogue VOD',
+    '  music list                         catalogue musique',
+    '  users list                         comptes clients',
+    '  agent <message>                    écrire à l\'agent OMNIX (réponse IA ou répondeur local)',
+    '  inbox [clear]                      messages laissés à l\'agent',
+    '  history                            commandes précédentes',
+    'Tout texte libre est envoyé à l\'agent.',
+  ].join('\n');
+}
+async function runAdminCmd(store, ctx, line) {
+  const raw = String(line || '').trim();
+  if (!raw) return { ok: true, output: '' };
+  const t = cmdTokens(raw);
+  const cmd = (t[0] || '').toLowerCase();
+  const rest = t.slice(1);
+  const has = (...names) => names.includes(cmd);
+
+  if (has('help', '?', 'aide')) return { ok: true, output: await cmdHelp() };
+  if (cmd === 'whoami') {
+    const ids = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return { ok: true, output: `uid=${ctx.uid || '—'}\nrole=super-admin\nadmin_user_ids=${ids.length ? ids.length + ' configuré(s)' : 'ouvert (mode démo)'}` };
+  }
+  if (has('status', 'stats', 'etat', 'état')) {
+    const st = await store.stats();
+    const chs = await store.listChannels({ includeInactive: true });
+    const byGroup = {}; const byHealth = {};
+    for (const c of chs) { byGroup[c.group || 'Autres'] = (byGroup[c.group || 'Autres'] || 0) + 1; const h = c.health || 'unknown'; byHealth[h] = (byHealth[h] || 0) + 1; }
+    const settings = await store.getSettings();
+    return { ok: true, output: [
+      `stockage      : ${st.storage || store.constructor.name}`,
+      `clients       : ${st.users}   conversations : ${st.conversations}   messages : ${st.messages}`,
+      `chaînes TV    : ${chs.length} (${chs.filter((c) => c.active !== false).length} actives)`,
+      `par groupe    : ${Object.entries(byGroup).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
+      `santé TV      : ${Object.entries(byHealth).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
+      `catalogue     : v${CATALOG_VERSION} (${DEFAULT_CHANNELS.length} chaînes par défaut)`,
+      `VOD           : ${st.vod ?? '—'}   musique : ${(await store.listMusic({ includeInactive: true })).length}`,
+      `maintenance   : ${settings.maintenance ? 'OUI' : 'non'}   inscriptions : ${settings.signupOpen === false ? 'fermées' : 'ouvertes'}`,
+    ].join('\n') };
+  }
+  if (cmd === 'channels' || cmd === 'chaine' || cmd === 'chaînes' || cmd === 'tv') {
+    const sub = (rest[0] || 'list').toLowerCase();
+    if (sub === 'list' || sub === 'ls' || sub === 'search') {
+      const f = rest.slice(1).join(' ');
+      const all = await store.listChannels({ includeInactive: true });
+      const t2 = normName(f);
+      const items = t2 ? all.filter((c) => normName(c.name).includes(t2) || normName(c.group).includes(t2)) : all;
+      if (!items.length) return { ok: true, output: `Aucune chaîne pour « ${f} ».` };
+      return { ok: true, output: items.slice(0, 200).map((c) => `${c.id.slice(0, 8)}  ${c.active === false ? '○' : '●'}  [${c.group || 'Autres'}]  ${c.name}  —  ${c.playUrl}`).join('\n') + (items.length > 200 ? `\n… ${items.length - 200} de plus` : '') };
+    }
+    if (sub === 'add') {
+      const name = rest[1] || '';
+      const url = rest[2] || '';
+      const group = rest[3] || 'Autres';
+      if (!name || !url) return { ok: false, output: 'Usage : channels add "Nom" <url> [groupe]' };
+      const ch = await store.createChannel(cleanChannelInput({ name, playUrl: url, group }));
+      // Traitement des demandes en attente portant ce nom (même logique que l'API admin).
+      try {
+        const pending = (await store.listChannelRequests()).filter((r) => r.status === 'pending');
+        for (const r of pending) { const a = normName(r.channel_name); const b = normName(ch.name); if (a && (a === b || (a.length >= 3 && b.startsWith(a)))) await store.setChannelRequestStatus(r.id, 'approved', { url: ch.playUrl }); }
+      } catch {}
+      return { ok: true, output: `✓ Chaîne ajoutée : ${ch.name} [${ch.group}] (${ch.id})\n  ${ch.playUrl}` };
+    }
+    if (sub === 'on' || sub === 'off' || sub === 'rm' || sub === 'delete' || sub === 'del') {
+      const key = rest.slice(1).join(' ');
+      if (!key) return { ok: false, output: `Usage : channels ${sub} <nom-ou-id>` };
+      const all = await store.listChannels({ includeInactive: true });
+      const k = normName(key);
+      const target = all.find((c) => c.id === key || c.id.startsWith(key)) || all.find((c) => normName(c.name) === k)
+        || all.filter((c) => normName(c.name).includes(k)).sort((a, b) => a.name.length - b.name.length)[0];
+      if (!target) return { ok: false, output: `Chaîne introuvable : ${key}` };
+      if (sub === 'rm' || sub === 'delete' || sub === 'del') { await store.deleteChannel(target.id); return { ok: true, output: `✓ Supprimée : ${target.name}` }; }
+      const ch = await store.updateChannel(target.id, { active: sub === 'on' });
+      return { ok: true, output: `✓ ${ch.active ? 'Activée' : 'Désactivée'} : ${ch.name}` };
+    }
+    if (sub === 'health' || sub === 'check' || sub === 'test') {
+      const key = rest.slice(1).join(' ');
+      if (key) {
+        const all = await store.listChannels({ includeInactive: true });
+        const k = normName(key);
+        const target = all.find((c) => c.id === key || c.id.startsWith(key)) || all.find((c) => normName(c.name) === k) || all.find((c) => normName(c.name).includes(k));
+        if (!target) return { ok: false, output: `Chaîne introuvable : ${key}` };
+        const ch = await store.checkChannelHealth(target.id);
+        return { ok: ch.health === 'working', output: `${ch.health === 'working' ? '✓' : '✗'} ${ch.name} → ${ch.health}${ch.lastError ? ' (' + ch.lastError + ')' : ''}` };
+      }
+      const sum = await store.checkAllChannelHealth();
+      return { ok: true, output: `Sonde terminée : ${sum.checked} chaînes — working ${sum.working || 0} · broken ${sum.broken || 0}` };
+    }
+    return { ok: false, output: `Sous-commande inconnue : channels ${sub}. Voir help.` };
+  }
+  if (cmd === 'catalog') {
+    const sub = (rest[0] || '').toLowerCase();
+    if (sub === 'sync' || sub === 'resync' || sub === 'add') {
+      const existing = await store.listChannels({ includeInactive: true });
+      const have = new Set(existing.map((c) => c.playUrl));
+      const missing = DEFAULT_CHANNELS.filter((c) => !have.has(c.playUrl));
+      const added = await store.bulkCreateChannels(missing);
+      return { ok: true, output: added ? `✓ ${added} chaîne(s) du catalogue par défaut ajoutée(s).` : 'Catalogue déjà complet.' };
+    }
+    return { ok: false, output: 'Usage : catalog sync' };
+  }
+  if (cmd === 'requests' || cmd === 'demandes') {
+    const sub = (rest[0] || 'list').toLowerCase();
+    if (sub === 'list' || sub === 'ls') {
+      const f = (rest[1] || '').toLowerCase();
+      const all = await store.listChannelRequests();
+      const items = f ? all.filter((r) => String(r.status || 'pending').toLowerCase() === f) : all;
+      if (!items.length) return { ok: true, output: 'Aucune demande.' };
+      return { ok: true, output: items.slice(0, 100).map((r) => `${r.id}  [${r.status || 'pending'}]  ${r.channel_name || '—'}${r.requested_url ? '  ' + r.requested_url : ''}${r.requester_id ? '  (par ' + String(r.requester_id).slice(0, 8) + ')' : ''}`).join('\n') };
+    }
+    if (sub === 'approve' || sub === 'accept') {
+      const id = rest[1] || '';
+      if (!id) return { ok: false, output: 'Usage : requests approve <id> [url]' };
+      const all = await store.listChannelRequests();
+      const target = all.find((r) => r.id === id || r.id.startsWith(id));
+      if (!target) return { ok: false, output: `Demande introuvable : ${id}` };
+      const url = rest[2] || target.requested_url || null;
+      if (url) assertPublicHost(url);
+      const r = await store.setChannelRequestStatus(target.id, 'approved', url ? { url } : {});
+      return { ok: true, output: `✓ Demande approuvée : ${r.channel_name || r.id}${url ? ' → ' + url : ''}` };
+    }
+    if (sub === 'reject' || sub === 'refuse') {
+      const id = rest[1] || '';
+      if (!id) return { ok: false, output: 'Usage : requests reject <id>' };
+      const all = await store.listChannelRequests();
+      const target = all.find((r) => r.id === id || r.id.startsWith(id));
+      if (!target) return { ok: false, output: `Demande introuvable : ${id}` };
+      await store.setChannelRequestStatus(target.id, 'rejected', {});
+      return { ok: true, output: `✓ Demande refusée : ${target.channel_name || target.id}` };
+    }
+    return { ok: false, output: 'Usage : requests list [statut] | requests approve <id> [url] | requests reject <id>' };
+  }
+  if (cmd === 'broadcast' || cmd === 'annonce') {
+    const title = rest[0] || ''; const body = rest.slice(1).join(' ');
+    if (!title || !body) return { ok: false, output: 'Usage : broadcast "Titre" "Message"' };
+    const id = await store.createBroadcast({ title, body, authorId: ctx.uid });
+    return { ok: true, output: `✓ Annonce diffusée à tous les clients : « ${title} » (${id})` };
+  }
+  if (cmd === 'settings' || cmd === 'config') {
+    const sub = (rest[0] || 'show').toLowerCase();
+    if (sub === 'show' || sub === 'get') {
+      const st = await store.getSettings();
+      return { ok: true, output: Object.entries(st).map(([k, v]) => `${k} = ${typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v)}`).join('\n') };
+    }
+    if (sub === 'set') {
+      const k = rest[1] || ''; const v = String(rest[2] ?? '').toLowerCase();
+      if (!['maintenance', 'signupOpen', 'broadcastBanner'].includes(k)) return { ok: false, output: 'Clés : maintenance | signupOpen | broadcastBanner' };
+      if (!['on', 'off', 'true', 'false', '1', '0'].includes(v)) return { ok: false, output: 'Valeur : on | off' };
+      const next = await store.setSettings({ [k]: v === 'on' || v === 'true' || v === '1' });
+      return { ok: true, output: `✓ ${k} = ${next[k] ? 'on' : 'off'}` };
+    }
+    return { ok: false, output: 'Usage : settings show | settings set <clé> <on|off>' };
+  }
+  if (cmd === 'vod') {
+    const sub = (rest[0] || 'list').toLowerCase();
+    if (sub === 'list' || sub === 'ls') {
+      const cat = rest.slice(1).join(' ');
+      const items = await store.listVod({ includeInactive: true, category: cat || undefined });
+      return { ok: true, output: items.length ? items.map((v) => `${v.active === false ? '○' : '●'}  [${v.category}]  ${v.title}${v.year ? ' (' + v.year + ')' : ''}  —  ${v.archiveId}`).join('\n') : 'Aucune œuvre.' };
+    }
+    return { ok: false, output: 'Usage : vod list [catégorie]' };
+  }
+  if (cmd === 'music' || cmd === 'musique') {
+    const items = await store.listMusic({ includeInactive: true });
+    return { ok: true, output: items.length ? items.map((m) => `${m.active === false ? '○' : '●'}  [${m.category}]  ${m.title}${m.artist ? ' — ' + m.artist : ''}  (${m.archiveId})`).join('\n') : 'Aucun album.' };
+  }
+  if (cmd === 'users' || cmd === 'clients') {
+    const users = await store.listUsers();
+    return { ok: true, output: users.length ? users.slice(0, 100).map((u) => `${String(u.id).slice(0, 8)}  ${[u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || '—'}  (${u.conversations ?? 0} conv.)`).join('\n') + (users.length > 100 ? `\n… ${users.length - 100} de plus` : '') : 'Aucun client.' };
+  }
+  if (cmd === 'history') {
+    const hist = await store.docList('admin_cmd');
+    hist.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return { ok: true, output: hist.slice(0, 25).reverse().map((h) => `${h.at || ''}  ${h.cmd}`).join('\n') || 'Aucun historique.' };
+  }
+  if (cmd === 'inbox') {
+    if ((rest[0] || '').toLowerCase() === 'clear') {
+      const docs = await store.docList('agent_inbox');
+      for (const d of docs) await store.docDelete('agent_inbox', d.id);
+      return { ok: true, output: `✓ Boîte agent vidée (${docs.length}).` };
+    }
+    const docs = await store.docList('agent_inbox');
+    docs.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    return { ok: true, output: docs.length ? docs.slice(-30).map((d) => `${d.at || ''}  Vous : ${d.message}\n${d.reply ? '         Agent : ' + String(d.reply).split('\n').join('\n                 ') : ''}`).join('\n') : 'Aucun message à l\'agent.' };
+  }
+  // « agent <message> » ou texte libre → boîte aux lettres de l'agent
+  const message = (cmd === 'agent' ? rest.join(' ') : raw).trim();
+  let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
+  const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
+  const reply = (await agentModelReply(message, context)) || agentLocalReply(message);
+  await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply, at: new Date().toISOString(), uid: ctx.uid || null });
+  return { ok: true, output: reply };
+}
+
 async function adminRoute(method, path, ctx) {
   const store = await getStore();
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
@@ -337,6 +619,28 @@ async function adminRoute(method, path, ctx) {
   }
 
   if (!isAdmin) throw new ApiError(403, 'Accès super-admin refusé');
+
+  // --- Console CMD super-admin -------------------------------------------------
+  if (sub === '/cmd' && method === 'POST') {
+    const b = await json(ctx);
+    const line = String(b.cmd ?? b.command ?? b.message ?? '').slice(0, 8000);
+    const res = await runAdminCmd(store, ctx, line);
+    try {
+      if (line.trim()) await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: line.trim().slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });
+    } catch {}
+    return res;
+  }
+  if (sub === '/cmd/history' && method === 'GET') {
+    const limit = Math.min(200, Math.max(1, Number(ctx.query?.limit) || 60));
+    const docs = await store.docList('admin_cmd');
+    docs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return docs.slice(0, limit).reverse().map((d) => ({ cmd: d.cmd, ok: d.ok !== false, at: d.at || d.createdAt || null }));
+  }
+  if (sub === '/cmd/inbox' && method === 'GET') {
+    const docs = await store.docList('agent_inbox');
+    docs.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    return docs.slice(-60).map((d) => ({ id: d.id, message: d.message, reply: d.reply || null, at: d.at || d.createdAt || null }));
+  }
 
   if (sub === '/stats' && method === 'GET') return await store.stats();
   if (sub === '/users' && method === 'GET') return await store.listUsers();
