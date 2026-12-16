@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import Icon from '@/components/Icons';
 import { api, ago } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
@@ -38,6 +39,7 @@ export default function Admin() {
   const [rName, setRName] = useState(''); const [rUrl, setRUrl] = useState(''); const [rNote, setRNote] = useState(''); const [rLang, setRLang] = useState('original');
   const [cFilter, setCFilter] = useState<'all' | 'working' | 'broken' | 'unavailable' | 'unknown'>('all');
   const [checking, setChecking] = useState(false);
+  const [uidCopied, setUidCopied] = useState(false);
 
   const load = useCallback(async () => {
     setErr('');
@@ -79,6 +81,7 @@ export default function Admin() {
   };
   const checkOne = async (id: string) => { try { await api(`${E.adminChannelCheck(id)}`, { method: 'POST' }); load(); } catch (e: any) { setErr(e.message); } };
   const checkAll = async () => { setChecking(true); try { await api(E.adminChannelCheckAll, { method: 'POST' }); load(); } catch (e: any) { setErr(e.message); } finally { setChecking(false); } };
+  const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch { } };
 
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -125,6 +128,9 @@ export default function Admin() {
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nameOf(user as any)}</div>
             <div style={{ fontSize: 11, color: 'rgba(255,255,255,.8)' }}>Super Admin</div>
+            <button onClick={copyUid} title="Copier mon UID" style={{ marginTop: 6, fontSize: 11, color: 'rgba(255,255,255,.92)', background: 'rgba(0,0,0,.20)', border: 0, borderRadius: 8, padding: '4px 8px', cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {uidCopied ? '✓ UID copié' : 'UID : ' + ((user as any)?.id || '—')}
+            </button>
           </div>
         </div>
       </aside>
@@ -258,6 +264,7 @@ export default function Admin() {
               <button className="btn" onClick={checkAll} disabled={checking || channels.length === 0}>{checking ? 'Vérification en cours…' : 'Vérifier la santé de toutes les chaînes'}</button>
               <span className="muted" style={{ fontSize: 12 }}>Sonde chaque flux (original + français) et marque Fonctionne / En erreur / Indisponible.</span>
             </div>
+            <Link href="/status" target="_blank" className="btn ghost" style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>Voir la page publique « État du service » ↗</Link>
 
             <div className="ac2">
               <section className="card" style={{ padding: 18 }}>

@@ -1,0 +1,31 @@
+// OMNIX — endpoint public de santé des chaînes (page « État du service »).
+// Servi en natif par Next sous /omnix/channels : ne passe JAMAIS par le proxy /api/* -> unie.space.
+import { routeApi, ApiError } from '@root/server/router.mjs';
+import { NextResponse, type NextRequest } from 'next/server';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+async function handle(req: NextRequest) {
+  const h = req.headers;
+  const ctx = {
+    uid: h.get('x-user-id') || undefined,
+    name: h.get('x-user-name') || undefined,
+    avatar: h.get('x-user-avatar') || undefined,
+    contentType: h.get('content-type') || '',
+    async text() { return await req.text(); },
+    async raw() { return Buffer.from(await req.arrayBuffer()); },
+  };
+  const path = req.nextUrl.pathname;
+  try {
+    const data = await routeApi(req.method, path, ctx as any);
+    return NextResponse.json(data ?? null);
+  } catch (e: any) {
+    const status = e instanceof ApiError ? e.status : 500;
+    if (!(e instanceof ApiError)) console.error(e);
+    return NextResponse.json({ error: e?.message || 'Erreur serveur' }, { status });
+  }
+}
+
+export const GET = handle;
+export const OPTIONS = handle;

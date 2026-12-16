@@ -155,6 +155,16 @@ async function adminRoute(method, path, ctx) {
 
 export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
+  // Endpoint public : santé des chaînes (page « État du service », sans authentification)
+  if (path === '/omnix/channels' && method === 'GET') {
+    const chs = await (await getStore()).listChannels();
+    return chs.map((c) => ({
+      id: c.id, name: c.name, category: c.category,
+      status: (c.status === 'active' || !c.status) ? 'unknown' : c.status,
+      has_original: !!c.has_original, has_french: !!c.has_french,
+      last_error: c.last_error || null, checked_at: c.checked_at || null,
+    }));
+  }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   throw new ApiError(404, 'Introuvable');
