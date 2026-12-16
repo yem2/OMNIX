@@ -139,14 +139,19 @@ export const DEFAULT_CHANNELS = [
 
   // --- Info internationale (anglais, flux officiels) ---
   { name: 'TRT World', group: 'Info', playUrl: 'https://tv-trtworld.medya.trt.com.tr/master.m3u8', logo: null, sort: 107 },
-  { name: 'CBS News 24/7', group: 'Info', playUrl: 'https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8', logo: null, sort: 108 },
+  { name: 'CNA (Channel News Asia)', group: 'Info', playUrl: 'https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8', logo: null, sort: 108 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 5;
+export const CATALOG_VERSION = 6;
+// Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
+// identifiées par leur playUrl (idempotent).
+export const CATALOG_RENAMES = [
+  { playUrl: 'https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8', name: 'CNA (Channel News Asia)' },
+];
 export const CATALOG_URL_FIXES = [
   // France 24 : l'ancien master static.france24.com renvoyait vers un hôte Akamai mort.
   { from: 'https://static.france24.com/live/F24_FR_LO_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_2300.m3u8' },

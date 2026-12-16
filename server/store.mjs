@@ -226,7 +226,7 @@ export class MemoryStore {
     return added;
   }
   /** Applique une fois par version les corrections d'URL du catalogue (remplacements + retraits). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES) {
     if ((Number(this.settings.catalogVersion) || 0) >= version) return 0;
     const map = new Map(fixes.map((f) => [f.from, f.to]));
     const kill = new Set(remove);
@@ -235,6 +235,14 @@ export class MemoryStore {
       if (kill.has(c.playUrl)) { this.channels.delete(id); n++; continue; }
       const to = map.get(c.playUrl);
       if (to && [...this.channels.values()].every((o) => o.id === id || o.playUrl !== to)) { c.playUrl = to; c.updatedAt = new Date().toISOString(); n++; }
+    }
+    // Renommages ciblés (idempotents : ignorés si le nom est déjà à jour).
+    for (const r of (renames || [])) {
+      if (!r || !r.playUrl || !r.name) continue;
+      for (const c of this.channels.values()) {
+        if (c.playUrl !== r.playUrl) continue;
+        if (c.name !== r.name) { c.name = r.name; c.updatedAt = new Date().toISOString(); n++; }
+      }
     }
     // Ajout des chaînes manquantes (idempotent : ignorées si l'URL existe déjà).
     for (const a of (adds || [])) {
@@ -689,7 +697,7 @@ class PgStore {
     }
   }
   /** Applique une fois par version les corrections d'URL du catalogue (transaction + verrou). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES) {
     const cur = await this.pool.query("SELECT value FROM settings WHERE key='catalog_version'");
     if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
     const client = await this.pool.connect();
@@ -708,6 +716,11 @@ class PgStore {
       for (const u of remove) {
         const r = await client.query('DELETE FROM tv_channels WHERE play_url=$1', [u]);
         n += r.rowCount || 0;
+      }
+      for (const r of (renames || [])) {
+        if (!r || !r.playUrl || !r.name) continue;
+        const u = await client.query('UPDATE tv_channels SET name=$2, updated_at=now() WHERE play_url=$1 AND name<>$2', [r.playUrl, r.name]);
+        n += u.rowCount || 1;
       }
       for (const a of (adds || [])) {
         if (!a || !a.playUrl) continue;
@@ -981,7 +994,7 @@ class PgStore {
 }
 
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE } from './channels-default.mjs';
+import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE, CATALOG_RENAMES } from './channels-default.mjs';
 import { DEFAULT_VOD, VOD_CATALOG_VERSION } from './vod-default.mjs';
 
 let _store;
