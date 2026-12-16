@@ -18,6 +18,23 @@ Déploiement : pousser sur GitHub, importer le dépôt dans Vercel, renseigner c
 
 Chaînes de l'API (`tv/live/channels` + `tv/live/resolve`) et playlists M3U/M3U8 importées. Lecture HLS calée sur le bord du direct (badge « EN DIRECT », bouton « Revenir au direct », reprise automatique après coupure). Si le navigateur bloque un flux (http ou CORS), le lecteur bascule sur un relais serveur signé (`/stream`) qui refuse les adresses privées.
 
+## Super Admin & messagerie auto-hébergées (OMNIX)
+
+Le frontend proxie `/api/*` vers `unie.space` (origine d'origine), mais celle-ci ne gère
+pas la création de conversation (`Cannot POST /api/messages/conversations`). OMNIX intercepte
+désormais `/api/messages/*` et `/api/admin/*` et les sert via son propre backend :
+
+- `server/api.mjs` — petit serveur Node (HTTP, sans framework) : messagerie (conversations,
+  messages, pièces jointes, épingler/archiver/lu, groupes) + Super Admin (stats, utilisateurs,
+  annonces, paramètres).
+- Base de données : **Postgres** si `DATABASE_URL` est défini (via `pg`), sinon **stockage en
+  mémoire** (démo, perdu au redémarrage). Les tables sont créées automatiquement au démarrage.
+- Lancement : `npm run omnix-api` (écoute sur `:4000` par défaut). En prod, lance-le côté
+  serveur (comme `server/relay.mjs` et `server/signaling.mjs`) et renseigne `OMNIX_API_URL`
+  (build) + `ADMIN_USER_IDS` (sécurité du `/admin`).
+- Le serveur identifie l'utilisateur via l'en-tête `X-User-Id` envoyé par le frontend
+  (dérivé de la session unie.space côté client), sans avoir à décoder le JWT.
+
 ## À vérifier avec votre backend
 
 Les chemins et verbes HTTP viennent de l'APK. Les noms de champs d'envoi de fichiers (`content`, `image`/`video`, `media`, `caption`, `file`) et les valeurs de `purpose` (`VERIFY_EMAIL`, `PASSWORD_RESET`) sont déduits : tout est centralisé dans `src/lib/endpoints.ts` et les pages concernées.

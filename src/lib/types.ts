@@ -4,6 +4,6 @@ export interface Conversation { id: string; isGroup?: boolean; name?: string | n
 export interface Message { id: string; content?: string; senderId?: string; sender?: User; createdAt: string; attachmentUrl?: string | null; attachmentMime?: string | null; replyToId?: string | null }
 export interface Reel { id: string; author: User; caption?: string; videoUrl: string; thumbnailUrl?: string | null; likeCount: number; likedByMe?: boolean; commentsCount?: number; viewCount?: number }
 export interface Notif { id: string; type: string; message?: string; read?: boolean; createdAt: string; actor?: User | null; postId?: string | null; reelId?: string | null }
-export interface Story { id: string; author: User; createdAt: string; expiresAt?: string; mediaType?: string; mediaUrl: string; viewed?: boolean }
+export interface Story { id: string; author: User; createdAt: string; expiresAt?: string; mediaType?: string; mediaUrl: string; viewed?: boolean; content?: string; background?: string }
 export interface StoryGroup { author: User; hasUnseen?: boolean; stories: Story[] }
 export interface Comment { id: string; author?: User; user?: User; content: string; createdAt: string; likeCount?: number; likedByMe?: boolean }

@@ -16,16 +16,16 @@ const tabs = [
   { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/messages', label: 'Messages', icon: 'chat' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
-// Ordinateur : barre latérale gauche
+// Ordinateur : barre latérale gauche (Explorer retiré : le fil Accueil + En direct suffisent)
 const SIDE = [
-  { href: '/', label: 'Accueil', icon: 'home' }, { href: '/explore', label: 'Explorer', icon: 'compass' },
+  { href: '/', label: 'Accueil', icon: 'home' },
   { href: '/reels', label: 'Reels', icon: 'reel' }, { href: '/iptv', label: 'TV', icon: 'tv' },
   { href: '/messages', label: 'Messages', icon: 'chat' }, { href: '/notifications', label: 'Notifications', icon: 'bell' },
-  { href: '/create#story', label: 'Créer une story', icon: 'plus' }, { href: '/profile/me', label: 'Profil', icon: 'user' },
+  { href: '/ai', label: 'OMNIX AI', icon: 'spark' }, { href: '/admin', label: 'Super Admin', icon: 'shield' }, { href: '/create#story', label: 'Créer une story', icon: 'plus' }, { href: '/profile/me', label: 'Profil', icon: 'user' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
 const PILLS = [
-  { href: '/', label: 'Accueil', icon: 'home' }, { href: '/explore', label: 'Explorer', icon: 'compass' },
+  { href: '/', label: 'Accueil', icon: 'home' },
   { href: '/reels', label: 'Reels', icon: 'reel' }, { href: '/messages', label: 'Messages', icon: 'chat' },
 ];
 const refresh = () => window.dispatchEvent(new Event('omnix:refresh'));
@@ -55,7 +55,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => setMenu(false), [p]);
 
   const show = !AUTH.includes(p) && !!user;
-  const reels = p === '/reels'; const rail = p === '/' || p === '/explore'; const pills = p === '/' || p === '/explore' || p === '/messages';
+  const reels = p === '/reels'; const rail = p === '/explore'; const pills = p === '/' || p === '/explore' || p === '/messages';
   const on = (h: string) => (h === '/' ? p === '/' : h === '/more' ? MENU.some((m) => p.startsWith(m)) : p.startsWith(h));
   const onSide = (h: string) => (h === '/' ? p === '/' : h === '/profile/me' ? p.startsWith('/profile') : h === '/more' ? p === '/more' || p.startsWith('/settings') : h.startsWith('/create') ? false : p.startsWith(h));
   const toggle = () => {

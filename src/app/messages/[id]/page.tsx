@@ -1,13 +1,16 @@
 'use client';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, list, media } from '@/lib/api';
+import { api, fullName, list, media } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
+import { useCalls } from '@/lib/calls';
+import Icon from '@/components/Icons';
 import { E } from '@/lib/endpoints';
 import type { Conversation, Message } from '@/lib/types';
 
 export default function Chat() {
   const { id } = useParams<{ id: string }>(); const { user } = useRequireAuth(); const router = useRouter();
+  const calls = useCalls();
   const [msgs, setMsgs] = useState<Message[]>([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
   const [conv, setConv] = useState<Conversation | null>(null); const [reply, setReply] = useState<Message | null>(null); const [menu, setMenu] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -40,7 +43,13 @@ export default function Chat() {
   };
   return (
     <>
-      <div className="row" style={{ justifyContent: 'flex-end', position: 'relative' }}>
+      <div className="row" style={{ justifyContent: 'flex-end', position: 'relative', gap: 8 }}>
+        {!conv?.isGroup && conv?.otherUser && (
+          <>
+            <button className="btn ghost" onClick={() => calls.startCall(conv.otherUser!.id, fullName(conv.otherUser), 'audio')} disabled={!calls.supported} title="Appel audio"><Icon n="phone" size={18} /></button>
+            <button className="btn ghost" onClick={() => calls.startCall(conv.otherUser!.id, fullName(conv.otherUser), 'video')} disabled={!calls.supported} title="Appel vidéo"><Icon n="video" size={18} /></button>
+          </>
+        )}
         <button className="more3" aria-label="Options" onClick={() => setMenu((m) => !m)}>•••</button>
         {menu && <div className="pop" style={{ right: 0, top: '100%' }}>
           <button onClick={() => run(() => api(E.convArchive(id), { body: {} }), () => router.replace('/messages'))}>Archiver</button>

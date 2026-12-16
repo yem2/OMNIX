@@ -22,6 +22,19 @@ export const session = {
 };
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
+// Identité de l'utilisateur courant, transmise au backend OMNIX auto-hébergé
+// (server/api.mjs) via en-têtes, pour faire le lien avec unie.space sans décoder le JWT.
+let CURRENT_UID: string | null = null;
+let CURRENT_NAME: string | null = null;
+let CURRENT_AVATAR: string | null = null;
+export function setCurrentUser(u?: { id?: string; firstName?: string; lastName?: string; username?: string; avatarUrl?: string | null } | null) {
+  CURRENT_UID = u?.id || null;
+  CURRENT_NAME = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || null;
+  CURRENT_AVATAR = u?.avatarUrl ?? null;
+  try { if (CURRENT_UID) localStorage.setItem('omnix.uid', CURRENT_UID); else localStorage.removeItem('omnix.uid'); } catch {}
+}
+try { const s = localStorage.getItem('omnix.uid'); if (s) CURRENT_UID = s; } catch {}
+
 let refreshing: Promise<boolean> | null = null;
 async function doRefresh(): Promise<boolean> {
   const r = session.refresh(); if (!r) return false;
@@ -38,6 +51,9 @@ export async function api<T = any>(path: string, opts: Opts = {}, retry = true):
   const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
   const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
   const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
+  if (CURRENT_UID) headers['X-User-Id'] = CURRENT_UID;
+  if (CURRENT_NAME) headers['X-User-Name'] = CURRENT_NAME;
+  if (CURRENT_AVATAR) headers['X-User-Avatar'] = CURRENT_AVATAR;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
   const res = await fetch(BASE + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });

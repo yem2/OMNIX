@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Avatar from '@/components/Avatar';
 import Icon from '@/components/Icons';
 import { ago, api, fullName, list } from '@/lib/api';
@@ -35,9 +36,36 @@ function NewGroup({ me, onClose, onDone }: { me: User; onClose: () => void; onDo
   );
 }
 
+function NewMessage({ me, onClose }: { me: User; onClose: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState(''); const [found, setFound] = useState<User[]>([]); const [err, setErr] = useState('');
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    const t = setTimeout(() => api<any>(E.searchUsers, { query: { q: q.trim() } }).then((r) => setFound(list<User>(r?.users ?? r).filter((u) => u.id !== me.id))).catch(() => {}), 300);
+    return () => clearTimeout(t);
+  }, [q, me.id]);
+  const open = async (u: User) => {
+    setErr('');
+    try {
+      const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [u.id], members: [{ id: u.id, firstName: u.firstName, lastName: u.lastName, username: u.username, avatarUrl: u.avatarUrl }] } });
+      const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id;
+      if (cid) router.push(`/messages/${cid}`); else setErr('Conversation introuvable');
+    } catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()}>
+      <h2>Nouveau message</h2>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un utilisateur…" autoFocus />
+      {found.slice(0, 8).map((u) => <button key={u.id} className="row" style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit' }} onClick={() => open(u)}><Avatar user={u} size={34} /><b>{fullName(u)}</b></button>)}
+      {err && <p className="err muted">{err}</p>}
+      <button className="btn ghost" onClick={onClose}>Annuler</button>
+    </div></div>
+  );
+}
+
 export default function Messages() {
-  const { user } = useRequireAuth();
-  const [tab, setTab] = useState<Tab>('chats'); const [items, setItems] = useState<Conversation[] | null>(null); const [err, setErr] = useState(''); const [grp, setGrp] = useState(false);
+  const { user } = useRequireAuth(); const router = useRouter();
+  const [tab, setTab] = useState<Tab>('chats'); const [items, setItems] = useState<Conversation[] | null>(null); const [err, setErr] = useState(''); const [grp, setGrp] = useState(false); const [nm, setNm] = useState(false);
   const go = useCallback(() => api<any>(SRC[tab]).then((r) => { setItems(list<Conversation>(r)); setErr(''); }).catch((e) => { setErr(e.message); setItems((i) => i ?? []); }), [tab]);
   useEffect(() => { if (!user) return; setItems(null); go(); const t = setInterval(go, 10000); return () => clearInterval(t); }, [user, go]);
   const act = async (e: React.MouseEvent, c: Conversation, what: 'pin' | 'archive' | 'read' | 'unread') => {
@@ -48,7 +76,10 @@ export default function Messages() {
   };
   return (
     <>
-      <div className="row" style={{ justifyContent: 'space-between' }}><h1>Messages</h1><button className="btn ghost" onClick={() => setGrp(true)}><Icon n="users" size={18} /> Groupe</button></div>
+      <div className="row" style={{ justifyContent: 'space-between' }}><h1>Messages</h1><div className="row" style={{ gap: 8 }}>
+        <button className="btn ghost" onClick={() => setNm(true)}><Icon n="chat" size={18} /> Message</button>
+        <button className="btn ghost" onClick={() => setGrp(true)}><Icon n="users" size={18} /> Groupe</button>
+      </div></div>
       <div className="tabs" style={{ marginBottom: 8 }}>
         <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Discussions</button>
         <button className={tab === 'requests' ? 'on' : ''} onClick={() => setTab('requests')}>Demandes</button>
@@ -80,6 +111,7 @@ export default function Messages() {
         );
       })}
       {grp && user && <NewGroup me={user} onClose={() => setGrp(false)} onDone={() => { setGrp(false); setTab('chats'); go(); }} />}
+      {nm && user && <NewMessage me={user} onClose={() => setNm(false)} />}
     </>
   );
 }

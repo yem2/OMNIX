@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 type Props = {
   src: string; poster?: string; live?: boolean; chanKey?: string;
@@ -7,14 +7,15 @@ type Props = {
   /** Re-résout la chaîne (nouvelle URL, qualité plus basse). Peut échouer : le lecteur retentera. */
   onReconnect?: (attempt: number) => void | Promise<void>;
 };
+export interface PlayerHandle { /** Échange la source en cours sans recharger le lecteur (URL fraîche / token renouvelé). */ update: (url: string) => void; }
 const MAX = 6;
 
 /**
  * Lecteur HLS en direct : ne montre jamais d'erreur de délai. En cas de blocage, de coupure ou de fin de flux,
  * il bascule (relais, hls.js) puis se reconnecte automatiquement avec une nouvelle URL, qualité réduite si besoin.
  */
-export default function Player({ src, poster, live, chanKey, proxy, onReconnect }: Props) {
-  const ref = useRef<HTMLVideoElement>(null);
+const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, live, chanKey, proxy, onReconnect }, ref) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<any>(null);
   const px = useRef(proxy); px.current = proxy;
   const rc = useRef(onReconnect); rc.current = onReconnect;
@@ -38,11 +39,27 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     else reconnect();
   }
 
+  useImperativeHandle(ref, () => ({
+    update(s: string) {
+      const v = videoRef.current; if (!v) return;
+      via.current = false; forced.current = false;
+      setStatus('ok'); setLoading(false);
+      const isHls = /m3u8/i.test(s) || s.startsWith('/stream') || s.includes('/proxy?u=');
+      if (isHls && hlsRef.current) hlsRef.current.loadSource(s);           // échange fluide, sans couper la lecture
+      else if (hlsRef.current) hlsRef.current.loadSource(s);
+      else { v.src = s; v.play().catch(() => {}); }
+    },
+  }), []);
+
   useEffect(() => { attempt.current = 0; prefer.current = false; setStatus('ok'); }, [chanKey]);
   useEffect(() => {
     via.current = false; forced.current = false; retries.current = 0; stuck.current = 0; healthy.current = 0; started.current = false;
     setForce(false); setBehind(false); setLoading(true);
-    if (px.current && (prefer.current || /^http:\/\//i.test(src))) {
+    // Lecture DIRECTE en priorité (côté client, sans relay Vercel) : seul un flux en
+    // http:// (injouable directement) passe par le relay. Sinon on tente le direct, et
+    // le relay n'intervient qu'en dernier recours via fail(). Évite les coupures du
+    // relay serverless Vercel sur les flux live.
+    if (px.current && /^http:\/\//i.test(src)) {
       via.current = true;
       px.current(src).then(setCur).catch(() => reconnect());
     } else setCur(src);
@@ -50,9 +67,9 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
   }, [src, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const v = ref.current; if (!v || !cur) return;
+    const v = videoRef.current; if (!v || !cur) return;
     let dead = false;
-    const m3u8 = force || /m3u8/i.test(cur) || /m3u8/i.test(src);
+    const m3u8 = force || /m3u8/i.test(cur) || /m3u8/i.test(src) || cur.startsWith('/stream') || cur.includes('/proxy?u=');
     if (m3u8 && (force || !v.canPlayType('application/vnd.apple.mpegurl'))) {
       import('hls.js').then(({ default: Hls }) => {
         if (dead) return;
@@ -71,15 +88,20 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     return () => { dead = true; hlsRef.current?.destroy(); hlsRef.current = null; v.removeAttribute('src'); v.load(); };
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si la lecture n'a jamais démarré après 15 s : solution suivante (jamais d'erreur affichée)
+  // Ne coupe PAS un flux live qui bufferise : on ne passe à la solution suivante
+  // (reconnect) que si, après 25 s, aucune donnée n'est arrivée (readyState 0 = mort).
+  // Évite les boucles de spinner sur les chaînes lentes / en direct.
   useEffect(() => {
     if (!cur) return;
-    const t = setTimeout(() => { if (!started.current) fail(); }, 15000);
+    const t = setTimeout(() => {
+      const v = videoRef.current;
+      if (!started.current && (!v || v.readyState === 0)) reconnect();
+    }, 25000);
     return () => clearTimeout(t);
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edge = () => {
-    const v = ref.current; if (!v) return 0;
+    const v = videoRef.current; if (!v) return 0;
     const h = hlsRef.current;
     if (h && typeof h.liveSyncPosition === 'number' && h.liveSyncPosition > 0) return h.liveSyncPosition as number;
     return v.seekable && v.seekable.length ? v.seekable.end(v.seekable.length - 1) : 0;
@@ -87,7 +109,7 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
   useEffect(() => {
     if (!live || !cur) return;
     const t = setInterval(() => {
-      const v = ref.current; if (!v) return;
+      const v = videoRef.current; if (!v) return;
       const e = edge(); setBehind(e > 0 && e - v.currentTime > 20);
       if (!v.paused && v.readyState < 3) {
         healthy.current = 0; stuck.current++;
@@ -97,13 +119,13 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     }, 1500);
     return () => clearInterval(t);
   }, [live, cur]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goLive = () => { const v = ref.current; const e = edge(); if (v && e > 0) { v.currentTime = e; v.play().catch(() => {}); setBehind(false); } };
+  const goLive = () => { const v = videoRef.current; const e = edge(); if (v && e > 0) { v.currentTime = e; v.play().catch(() => {}); setBehind(false); } };
   const again = () => { attempt.current = 0; setStatus('reconnect'); setLoading(true); if (rc.current) Promise.resolve(rc.current(0)).catch(() => reconnect()); else setNonce((n) => n + 1); };
 
   return (
     <>
       <div className="vwrap">
-        <video ref={ref} poster={poster} controls playsInline className="player"
+        <video ref={videoRef} poster={poster} controls playsInline className="player"
           onPlaying={() => { started.current = true; if (via.current) prefer.current = true; setLoading(false); setStatus('ok'); stuck.current = 0; }}
           onCanPlay={() => setLoading(false)} onWaiting={() => setLoading(true)}
           onEnded={() => { if (live) reconnect(); }} onError={() => fail()} />
@@ -115,4 +137,5 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
       {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Cette chaîne est momentanément indisponible. Choisissez une autre chaîne ou réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
     </>
   );
-}
+});
+export default Player;
