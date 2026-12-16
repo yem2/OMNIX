@@ -3,6 +3,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 
 type Props = {
   src: string; poster?: string; live?: boolean; chanKey?: string;
+  /** Repli relayé signé (/stream?u&e&s) fourni par le backend : essayé avant `proxy`. */
+  relay?: string;
   proxy?: (url: string) => Promise<string>;
   /** Re-résout la chaîne (nouvelle URL, qualité plus basse). Peut échouer : le lecteur retentera. */
   onReconnect?: (attempt: number) => void | Promise<void>;
@@ -14,10 +16,11 @@ const MAX = 6;
  * Lecteur HLS en direct : ne montre jamais d'erreur de délai. En cas de blocage, de coupure ou de fin de flux,
  * il bascule (relais, hls.js) puis se reconnecte automatiquement avec une nouvelle URL, qualité réduite si besoin.
  */
-const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, live, chanKey, proxy, onReconnect }, ref) {
+const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, live, chanKey, relay, proxy, onReconnect }, ref) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<any>(null);
   const px = useRef(proxy); px.current = proxy;
+  const rl = useRef(relay); rl.current = relay;
   const rc = useRef(onReconnect); rc.current = onReconnect;
   const via = useRef(false); const forced = useRef(false); const retries = useRef(0); const stuck = useRef(0); const healthy = useRef(0);
   const started = useRef(false); const attempt = useRef(0); const prefer = useRef(false); const timer = useRef<any>(null);
@@ -34,7 +37,13 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
     }, Math.min(1500 * attempt.current, 8000));
   }
   function fail() {
-    if (px.current && !via.current) { via.current = true; retries.current = 0; px.current(src).then(setCur).catch(() => reconnect()); }
+    // 1) Repli relayé signé fourni par le backend (même origine, contourne CORS et
+    //    mixed-content sans repasser par un second appel d'authentification).
+    if (rl.current && !via.current) {
+      via.current = true; retries.current = 0; setCur(rl.current);
+    }
+    // 2) Sinon proxy historique (/stream/sign) si disponible.
+    else if (px.current && !via.current) { via.current = true; retries.current = 0; px.current(src).then(setCur).catch(() => reconnect()); }
     else if (via.current && !forced.current) { forced.current = true; setForce(true); }
     else reconnect();
   }
@@ -59,7 +68,9 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
     // http:// (injouable directement) passe par le relay. Sinon on tente le direct, et
     // le relay n'intervient qu'en dernier recours via fail(). Évite les coupures du
     // relay serverless Vercel sur les flux live.
-    if (px.current && /^http:\/\//i.test(src)) {
+    if (/^http:\/\//i.test(src) && rl.current) {
+      via.current = true; setCur(rl.current);
+    } else if (px.current && /^http:\/\//i.test(src)) {
       via.current = true;
       px.current(src).then(setCur).catch(() => reconnect());
     } else setCur(src);

@@ -10,6 +10,22 @@
 - `/admin` (section « Chaînes TV en direct ») : ajout, import M3U/M3U8, activation, suppression.
 - `src/lib/sign.ts`       : signature HMAC-SHA256 (STREAM_SECRET), validité 6 h — `relay = /stream?u=<url>&e=<exp>&s=<hmac>`.
 
+## Catalogue par défaut (lecture immédiate)
+- `server/channels-default.mjs` : chaînes publiques (Euronews FR/EN, Africanews, Africa 24, France 24 FR/EN/AR/ES, DW EN/DE/AR/ES/RU, CGTN) — flux libres édités par leurs diffuseurs.
+- `store.ensureSeeded()` : au premier démarrage, si `tv_channels` est vide, insère ce catalogue **une seule fois**
+  (marqueur `settings.channels_seeded`). Après un vidage volontaire dans `/admin`, la liste n'est pas re-remplie.
+  Pour re-semer : supprimer le marqueur ou vider la table `tv_channels` et redémarrer la fonction.
+
+## Lecture directe et repli relais
+- Ordre essayé par `Player.tsx` : **direct** (hls.js) → **relais signé `/stream?u&e&s`** (`relay` renvoyé par `tv/live/resolve`)
+  → `proxy` (`/stream/sign` / `NEXT_PUBLIC_RELAY_URL`) → reconnexion avec nouvelle URL et qualité dégradée.
+- Un flux `http://` (injouable sur un site https) part directement sur le relais (le backend fournit alors
+  un `relay` signé) ; si `STREAM_SECRET` est absent, `relay` est omis et le direct reste utilisé.
+- `/stream` est implémenté avec `node:http(s)` (aucune dépendance `undici`) : il suit jusqu'à 4 redirections,
+  réécrit les `.m3u8` (y compris `URI="…"` des pistes audio/sous-titres) et relaie les segments avec Range.
+- Limite Vercel Hobby : une fonction serverless est coupée à 10 s ; le direct reste prioritaire, le relais sert
+  de secours. Pour un live 24/7 passer par `server/relay.mjs` + `NEXT_PUBLIC_RELAY_URL`.
+
 ## Relais signé (extrait omnix-web)
 - `src/app/stream/route.ts`      : relais de flux signé (GET /stream?u&e&s). Suit 4 redirections max, réécrit les playlists HLS (.m3u8) pour que chaque segment repasse par le relais, gère Range, épingle l'IP publique (`pinnedFetch`, anti-DNS-rebinding).
 - `src/app/stream/sign/route.ts` : POST /stream/sign, signe une URL de flux. Vérifie le jeton de l'utilisateur auprès du backend (`API_ORIGIN/api/users/me`).

@@ -11,13 +11,19 @@ export const dynamic = 'force-dynamic';
 // relay n'étant qu'un dernier recours. Pour un live continu, héberger le relay sur un
 // serveur toujours actif plutôt que sur une fonction Vercel.
 
-async function open(start: string, headers: Record<string, string>, signal: AbortSignal) {
+type Upstream = Awaited<ReturnType<typeof pinnedFetch>>;
+
+async function open(start: string, headers: Record<string, string>, signal: AbortSignal): Promise<{ r: Upstream; url: string }> {
   let u = start;
   for (let i = 0; i < 4; i++) {
     // Résout + valide + épingle l'IP à chaque saut (anti-DNS-rebinding).
     const r = await pinnedFetch(u, { headers, redirect: 'manual', signal });
     const loc = r.headers.get('location');
-    if (r.status >= 300 && r.status < 400 && loc) { u = new URL(loc, u).toString(); continue; }
+    if (r.status >= 300 && r.status < 400 && loc) {
+      r.body?.cancel().catch(() => {});
+      u = new URL(loc, u).toString();
+      continue;
+    }
     return { r, url: u };
   }
   throw new Error('trop de redirections');
@@ -56,7 +62,7 @@ export async function GET(req: NextRequest) {
   const h: Record<string, string> = { 'User-Agent': 'Mozilla/5.0 (compatible; OMNIX)' };
   const range = req.headers.get('range'); if (range) h.Range = range;
 
-  let res: { r: Response; url: string };
+  let res: { r: Upstream; url: string };
   try {
     armConnect();
     res = await open(u, h, ctrl.signal);
@@ -72,11 +78,12 @@ export async function GET(req: NextRequest) {
   catch (e: any) { disarmConnect(); return new Response('upstream: ' + (e.message || 'erreur'), { status: 502 }); }
 
   const { r, url } = res;
+  const ok = r.status >= 200 && r.status < 300;
   // Le serveur du flux a refusé (401/403/404…) : on le dit clairement en 502 plutôt que de renvoyer un 401 qu'on confondrait avec l'authentification OMNIX.
-  if (!r.ok) { r.body?.cancel().catch(() => {}); return new Response('upstream ' + r.status, { status: 502, headers: { 'x-upstream-status': String(r.status) } }); }
+  if (!ok) { r.body?.cancel().catch(() => {}); return new Response('upstream ' + r.status, { status: 502, headers: { 'x-upstream-status': String(r.status) } }); }
   const ct = r.headers.get('content-type') || '';
-  if (r.ok && (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url))) {
-    const text = await r.text();
+  if (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url)) {
+    const text = await new Response(r.body).text();
     if (text.trimStart().startsWith('#EXTM3U'))
       return new Response(rewrite(text, url), { headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' } });
     return new Response(text, { status: r.status, headers: { 'Content-Type': ct || 'text/plain' } });

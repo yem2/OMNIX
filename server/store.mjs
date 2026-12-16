@@ -159,6 +159,14 @@ class MemoryStore {
   }
   deleteChannel(id) { return this.channels.delete(id); }
   clearChannels() { const n = this.channels.size; this.channels.clear(); return n; }
+  /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */
+  async ensureSeeded(defaults = [], { force = false } = {}) {
+    if (!force && this.settings.channelsSeeded) return 0;
+    let added = 0;
+    if (!this.channels.size) added = this.bulkCreateChannels(defaults);
+    this.settings = { ...this.settings, channelsSeeded: true };
+    return added;
+  }
 
   stats() {
     return {
@@ -361,6 +369,16 @@ class PgStore {
     const r = await this.pool.query('DELETE FROM tv_channels');
     return r.rowCount || 0;
   }
+  /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */
+  async ensureSeeded(defaults = [], { force = false } = {}) {
+    const flag = await this.pool.query("SELECT value FROM settings WHERE key='channels_seeded'");
+    if (!force && flag.rows[0]?.value) return 0;
+    const cnt = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
+    let added = 0;
+    if (Number(cnt.rows[0]?.n) === 0) added = await this.bulkCreateChannels(defaults);
+    await this.pool.query("INSERT INTO settings (key, value) VALUES ('channels_seeded', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(true)]);
+    return added;
+  }
 
   async stats() {
     const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users');
@@ -389,15 +407,24 @@ class PgStore {
 }
 
 import { randomUUID } from 'node:crypto';
+import { DEFAULT_CHANNELS } from './channels-default.mjs';
 
 let _store;
 export async function getStore() {
   if (_store) return _store;
   if (process.env.DATABASE_URL) {
-    try { _store = await PgStore.create(); console.log('[omnix] Stockage : Postgres'); return _store; }
+    try {
+      _store = await PgStore.create();
+      console.log('[omnix] Stockage : Postgres');
+      try { const n = await _store.ensureSeeded(DEFAULT_CHANNELS); if (n) console.log(`[omnix] Catalogue TV initialisé (${n} chaînes)`); }
+      catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
+      return _store;
+    }
     catch (e) { console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
   }
   _store = new MemoryStore();
   console.log('[omnix] Stockage : mémoire (aucun DATABASE_URL défini)');
+  try { const n = await _store.ensureSeeded(DEFAULT_CHANNELS); if (n) console.log(`[omnix] Catalogue TV initialisé (${n} chaînes)`); }
+  catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
   return _store;
 }

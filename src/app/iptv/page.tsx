@@ -23,7 +23,7 @@ export default function Iptv() {
   const [omnix, setOmnix] = useState<Channel[] | null>(null);
   const [mine, setMine] = useState<Channel[]>([]); const [url, setUrl] = useState('');
   const [group, setGroup] = useState(''); const [q, setQ] = useState(''); const [max, setMax] = useState(PAGE);
-  const [now, setNow] = useState<{ name: string; src: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState<{ name: string; src: string; relay?: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [qual, setQual] = useState('auto');
   const playerRef = useRef<PlayerHandle>(null);
 
@@ -47,7 +47,7 @@ export default function Iptv() {
     const id = setInterval(async () => {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: now.ch.url, quality: qualityFor(0) } });
-        const u = r?.url; if (u) playerRef.current?.update(u);
+        const u = r?.url; if (u) { const pick = /^http:\/\//i.test(u) && r?.relay ? r.relay : u; playerRef.current?.update(pick); }
       } catch {}
     }, 100000);
     return () => clearInterval(id);
@@ -78,9 +78,10 @@ export default function Iptv() {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: c.url, quality: qualityFor(attempt) } });
         const src = r?.url || c.url;
-        // Flux en http:// : on privilégie le relais signé fourni par le backend (/stream?u&e&s).
-        const pick = /^http:\/\//i.test(src) && r?.relay ? r.relay : src;
-        setNow({ name: c.name, src: pick + bust, ch: c });
+        // Relais signé fourni par le backend (/stream?u&e&s) : utilisé directement pour
+        // les flux http:// (injouables sur un site https) et comme repli sinon.
+        const relay = r?.relay ? r.relay + bust : undefined;
+        setNow({ name: c.name, src: src + bust, relay, ch: c });
       } catch (e: any) { if (attempt > 0) throw e; setErr(e.message); }
     } else setNow({ name: c.name, src: c.url + bust, ch: c });
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -89,7 +90,7 @@ export default function Iptv() {
   return (
     <>
       <h1>TV en direct</h1>
-      {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
+      {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} relay={now.relay} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
       <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>

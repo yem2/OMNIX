@@ -1,6 +1,8 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { fetch as undiciFetch, Agent, type Dispatcher } from 'undici';
+import http from 'node:http';
+import https from 'node:https';
+import { Readable } from 'node:stream';
 
 export type Family = 4 | 6;
 export interface Resolved {
@@ -24,7 +26,7 @@ function isPrivate(ip: string): boolean {
 /**
  * Résout le DNS UNE SEULE FOIS, refuse toute adresse non publique, et renvoie
  * l'IP validée afin que l'appelant ouvre la connexion dessus. Cela ferme la
- * fenêtre de type TOCTOU / DNS-rebinding (le fetch ne re-résout pas ensuite).
+ * fenêtre de type TOCTOU / DNS-rebinding (la connexion n'utilise pas le DNS).
  */
 export async function assertPublic(raw: string): Promise<Resolved> {
   const u = new URL(raw);
@@ -38,10 +40,8 @@ export async function assertPublic(raw: string): Promise<Resolved> {
   if (!recs.length) throw new Error('adresse refusée');
 
   // Anti-SSRF : on ne se connecte QU'à une adresse publique. Un hôte dual-stack
-  // (ex. IPv4 public + IPv6 ULA, ou IPv6 public + IPv4 CGNAT) ne doit pas être
-  // rejeté s'il expose au moins une adresse publique — on l'utilise, et le fetch
-  // épingle dessus (pas de re-résolution ultérieure, donc pas de fuite vers une
-  // IP privée). On refuse seulement si AUCUNE adresse n'est publique.
+  // (IPv4 public + IPv6 ULA, etc.) n'est pas rejeté s'il expose au moins une
+  // adresse publique — on l'utilise, et la socket est ouverte sur cette IP.
   const publicRecs = recs.filter((r) => !isPrivate(r.address));
   if (!publicRecs.length) throw new Error('adresse refusée');
 
@@ -51,42 +51,66 @@ export async function assertPublic(raw: string): Promise<Resolved> {
   return { url: u, ip: chosen.address, family: chosen.family === 6 ? 6 : 4 };
 }
 
-// --- Épinglage d'IP (anti-SSRF / anti-DNS-rebinding) -------------------------
-// On ouvre la socket sur l'IP validée tout en conservant le Host (HTTP) et le
-// SNI (TLS) d'origine, afin que le certificat soit vérifié contre le nom réel.
-const agents = new Map<string, Agent>();
-const MAX_AGENTS = 256;
-
-function getAgent(ip: string, port: number, family: Family, servername: string): Agent {
-  const key = `${ip}:${port}:${servername}`;
-  let a = agents.get(key);
-  if (a) return a;
-  a = new Agent({
-    connect: {
-      host: ip,
-      port,
-      servername,
-      rejectUnauthorized: true, // le certificat doit correspondre au nom d'hôte d'origine
-    },
-  });
-  if (agents.size >= MAX_AGENTS) {
-    const oldest = agents.keys().next().value as string | undefined;
-    if (oldest) { agents.get(oldest)?.close(); agents.delete(oldest); }
-  }
-  agents.set(key, a);
-  return a;
+export interface PinnedResponse {
+  status: number;
+  statusText: string;
+  headers: Headers;
+  /** Corps en flux — compatible avec `new Response(body)`. */
+  body: ReadableStream<Uint8Array> | null;
 }
 
 /**
- * Récupère l'URL (validée + épinglée sur son IP publique). Utiliser à la place
- * de `fetch` direct pour éviter qu'une résolution DNS ultérieure ne désigne une
- * adresse interdite entre le contrôle et l'ouverture de la connexion.
+ * Ouvre une requête HTTP(S) épinglée sur l'IP publique validée (sans repasser
+ * par le DNS : anti-SSRF / anti-DNS-rebinding). Le Host (HTTP) et le SNI (TLS)
+ * d'origine sont conservés afin que le certificat soit vérifié contre le nom
+ * réel. Les 3xx sont renvoyés à l'appelant (pas de suivi automatique).
+ *
+ * Implémenté avec node:http(s) (aucune dépendance externe) : fiable dans les
+ * fonctions serverless où `undici` n'est pas forcément empaqueté.
  */
-export async function pinnedFetch(target: string, init: { headers?: Record<string, string>; redirect?: RequestRedirect; signal?: AbortSignal } = {}): Promise<Response> {
-  const { url, ip, family } = await assertPublic(target);
+export async function pinnedFetch(
+  target: string,
+  init: { headers?: Record<string, string>; redirect?: RequestRedirect; signal?: AbortSignal } = {},
+): Promise<PinnedResponse> {
+  const { url, ip } = await assertPublic(target);
   const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
-  const dispatcher: Dispatcher = getAgent(ip, port, family, url.hostname);
-  // undici et le Response global du DOM divergent au type, mais l'instance
-  // retournée est un Response WHATWG valide (on n'utilise que status/headers/body).
-  return undiciFetch(url, { ...init, dispatcher } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
+  const lib = url.protocol === 'https:' ? https : http;
+
+  return await new Promise<PinnedResponse>((resolve, reject) => {
+    const onAbort = () => { req.destroy(new Error('aborted')); };
+    const req = lib.request(
+      {
+        host: ip,
+        port,
+        path: url.pathname + url.search,
+        method: 'GET',
+        // Nom d'hôte d'origine : Host (HTTP) et SNI + vérification du certificat (TLS)
+        headers: { Host: url.host, ...(init.headers || {}) },
+        servername: url.hostname,
+        timeout: 20000,
+      },
+      (res) => {
+        const h = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v === undefined) continue;
+          if (Array.isArray(v)) { for (const x of v) h.append(k, String(x)); }
+          else h.set(k, String(v));
+        }
+        const status = res.statusCode || 0;
+        if (init.signal) {
+          if (init.signal.aborted) { res.destroy(); req.destroy(); reject(new Error('aborted')); return; }
+          init.signal.addEventListener('abort', () => res.destroy(), { once: true });
+        }
+        const webBody = status === 204 || status === 304 ? null : (Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>);
+        resolve({ status, statusText: res.statusMessage || '', headers: h, body: webBody });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('délai de connexion dépassé')));
+    req.on('error', (e: any) => reject(e));
+    if (init.signal) {
+      if (init.signal.aborted) onAbort();
+      else init.signal.addEventListener('abort', onAbort, { once: true });
+    }
+    req.end();
+  });
 }
