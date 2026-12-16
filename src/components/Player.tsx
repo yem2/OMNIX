@@ -1,53 +1,33 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
-type Props = {
-  src: string; poster?: string; live?: boolean; chanKey?: string;
-  proxy?: (url: string) => Promise<string>;
-  /** Re-résout la chaîne (nouvelle URL, qualité plus basse). Peut échouer : le lecteur retentera. */
-  onReconnect?: (attempt: number) => void | Promise<void>;
-};
-const MAX = 6;
+type Props = { src: string; poster?: string; live?: boolean; proxy?: (url: string) => Promise<string>; onRetry?: () => void };
 
-/**
- * Lecteur HLS en direct : ne montre jamais d'erreur de délai. En cas de blocage, de coupure ou de fin de flux,
- * il bascule (relais, hls.js) puis se reconnecte automatiquement avec une nouvelle URL, qualité réduite si besoin.
- */
-export default function Player({ src, poster, live, chanKey, proxy, onReconnect }: Props) {
+/** HLS (hls.js) ou lecture directe. En direct : suit le bord du live, surveille les blocages, propose « Réessayer ». */
+export default function Player({ src, poster, live, proxy, onRetry }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<any>(null);
   const px = useRef(proxy); px.current = proxy;
-  const rc = useRef(onReconnect); rc.current = onReconnect;
-  const via = useRef(false); const forced = useRef(false); const retries = useRef(0); const stuck = useRef(0); const healthy = useRef(0);
-  const started = useRef(false); const attempt = useRef(0); const prefer = useRef(false); const timer = useRef<any>(null);
+  const via = useRef(false); const forced = useRef(false); const retries = useRef(0); const stuck = useRef(0);
   const [cur, setCur] = useState(''); const [force, setForce] = useState(false); const [nonce, setNonce] = useState(0);
-  const [behind, setBehind] = useState(false); const [loading, setLoading] = useState(true); const [status, setStatus] = useState<'ok' | 'reconnect' | 'down'>('ok');
+  const [err, setErr] = useState(''); const [behind, setBehind] = useState(false); const [loading, setLoading] = useState(true);
 
-  function reconnect() {
-    if (attempt.current >= MAX) { setStatus('down'); setLoading(false); return; }
-    attempt.current++; setStatus('reconnect'); setLoading(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (rc.current) Promise.resolve(rc.current(attempt.current)).catch(() => reconnect());
-      else setNonce((n) => n + 1);
-    }, Math.min(1500 * attempt.current, 8000));
-  }
-  function fail() {
-    if (px.current && !via.current) { via.current = true; retries.current = 0; px.current(src).then(setCur).catch(() => reconnect()); }
-    else if (via.current && !forced.current) { forced.current = true; setForce(true); }
-    else reconnect();
-  }
-
-  useEffect(() => { attempt.current = 0; prefer.current = false; setStatus('ok'); }, [chanKey]);
   useEffect(() => {
-    via.current = false; forced.current = false; retries.current = 0; stuck.current = 0; healthy.current = 0; started.current = false;
-    setForce(false); setBehind(false); setLoading(true);
-    if (px.current && (prefer.current || /^http:\/\//i.test(src))) {
+    via.current = false; forced.current = false; retries.current = 0; stuck.current = 0;
+    setForce(false); setErr(''); setBehind(false); setLoading(true);
+    if (px.current && /^http:\/\//i.test(src)) {
       via.current = true;
-      px.current(src).then(setCur).catch(() => reconnect());
+      px.current(src).then(setCur).catch((e) => setErr('Relais indisponible : ' + (e.message || 'erreur')));
     } else setCur(src);
-    return () => clearTimeout(timer.current);
-  }, [src, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, nonce]);
+
+  const fail = (why: string) => {
+    if (px.current && !via.current) {
+      via.current = true; retries.current = 0;
+      px.current(src).then(setCur).catch((e) => setErr(why + ' (relais : ' + (e.message || 'erreur') + ')'));
+    } else if (via.current && !forced.current) { forced.current = true; setForce(true); }
+    else { setErr(why); setLoading(false); }
+  };
 
   useEffect(() => {
     const v = ref.current; if (!v || !cur) return;
@@ -56,14 +36,14 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     if (m3u8 && (force || !v.canPlayType('application/vnd.apple.mpegurl'))) {
       import('hls.js').then(({ default: Hls }) => {
         if (dead) return;
-        if (!Hls.isSupported()) { fail(); return; }
+        if (!Hls.isSupported()) { fail('Lecture HLS non supportée sur cet appareil.'); return; }
         const hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 8, backBufferLength: 30, maxBufferLength: 20 });
         hlsRef.current = hls; hls.loadSource(cur); hls.attachMedia(v);
         hls.on(Hls.Events.ERROR, (_: unknown, d: any) => {
           if (!d.fatal) return;
           if (d.type === Hls.ErrorTypes.NETWORK_ERROR && retries.current < 3) { retries.current++; hls.startLoad(); }
           else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && retries.current < 3) { retries.current++; hls.recoverMediaError(); }
-          else fail();
+          else fail('Flux indisponible (' + d.details + ').');
         });
         v.play().catch(() => {});
       });
@@ -71,12 +51,12 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     return () => { dead = true; hlsRef.current?.destroy(); hlsRef.current = null; v.removeAttribute('src'); v.load(); };
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si la lecture n'a jamais démarré après 15 s : solution suivante (jamais d'erreur affichée)
+  // Garde-fou : si rien ne démarre en 15 s, on passe à la solution suivante (relais, puis hls.js)
   useEffect(() => {
-    if (!cur) return;
-    const t = setTimeout(() => { if (!started.current) fail(); }, 15000);
+    if (!cur || err) return;
+    const t = setTimeout(() => { const v = ref.current; if (v && v.readyState < 3) fail('Délai dépassé : la chaîne ne répond pas.'); }, 15000);
     return () => clearTimeout(t);
-  }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cur, force, nonce, err]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edge = () => {
     const v = ref.current; if (!v) return 0;
@@ -90,29 +70,27 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
       const v = ref.current; if (!v) return;
       const e = edge(); setBehind(e > 0 && e - v.currentTime > 20);
       if (!v.paused && v.readyState < 3) {
-        healthy.current = 0; stuck.current++;
+        stuck.current++;
         if (stuck.current === 7) { hlsRef.current?.startLoad(); if (e > 0) v.currentTime = e; }
-        if (stuck.current >= 20) { stuck.current = 0; fail(); }
-      } else { stuck.current = 0; if (!v.paused && ++healthy.current >= 7) attempt.current = 0; }
+        if (stuck.current >= 20) { stuck.current = 0; fail('Flux interrompu.'); }
+      } else stuck.current = 0;
     }, 1500);
     return () => clearInterval(t);
   }, [live, cur]); // eslint-disable-line react-hooks/exhaustive-deps
   const goLive = () => { const v = ref.current; const e = edge(); if (v && e > 0) { v.currentTime = e; v.play().catch(() => {}); setBehind(false); } };
-  const again = () => { attempt.current = 0; setStatus('reconnect'); setLoading(true); if (rc.current) Promise.resolve(rc.current(0)).catch(() => reconnect()); else setNonce((n) => n + 1); };
+  const retry = () => { if (onRetry) onRetry(); else setNonce((n) => n + 1); };
 
   return (
     <>
       <div className="vwrap">
         <video ref={ref} poster={poster} controls playsInline className="player"
-          onPlaying={() => { started.current = true; if (via.current) prefer.current = true; setLoading(false); setStatus('ok'); stuck.current = 0; }}
-          onCanPlay={() => setLoading(false)} onWaiting={() => setLoading(true)}
-          onEnded={() => { if (live) reconnect(); }} onError={() => fail()} />
-        {loading && status !== 'down' && <span className="spin" />}
-        {status === 'reconnect' && <span className="reco">Reconnexion…</span>}
-        {live && status === 'ok' && !loading && <span className="live"><i />EN DIRECT</span>}
+          onPlaying={() => { setLoading(false); retries.current = 0; stuck.current = 0; }} onCanPlay={() => setLoading(false)} onWaiting={() => setLoading(true)}
+          onError={() => fail('Lecture impossible : format non pris en charge ou flux indisponible.')} />
+        {loading && !err && <span className="spin" />}
+        {live && !err && !loading && <span className="live"><i />EN DIRECT</span>}
         {live && behind && <button className="btn golive" onClick={goLive}>Revenir au direct</button>}
       </div>
-      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Cette chaîne est momentanément indisponible. Choisissez une autre chaîne ou réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
+      {err && <div className="perr"><p className="err">{err}</p><button className="btn" onClick={retry}>Réessayer</button></div>}
     </>
   );
 }

@@ -13,8 +13,6 @@ function Logo({ src }: { src?: string }) {
   return src && !bad ? <img src={media(src)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} /> : <span className="ph"><Icon n="tv" size={32} /></span>;
 }
 const LS = 'omnix.iptv';
-const QUALITIES: [string, string][] = [['auto', 'Auto'], ['1080', '1080p'], ['780', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p']];
-const LADDER = QUALITIES.map((x) => x[0]);
 const PAGE = 120;
 
 export default function Iptv() {
@@ -24,9 +22,8 @@ export default function Iptv() {
   const [mine, setMine] = useState<Channel[]>([]); const [url, setUrl] = useState('');
   const [group, setGroup] = useState(''); const [q, setQ] = useState(''); const [max, setMax] = useState(PAGE);
   const [now, setNow] = useState<{ name: string; src: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const [qual, setQual] = useState('auto');
 
-  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
+  useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } } catch {} }, []);
   useEffect(() => {
     if (!user) return;
     api<any>(E.tvChannels).then((r) => setOmnix(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres' })))).catch(() => setOmnix([]));
@@ -50,24 +47,19 @@ export default function Iptv() {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setErr('');
     const ch = parseM3U(await f.text()); if (!ch.length) return setErr('Aucune chaîne trouvée.'); save(ch, '');
   };
-  // Qualité : celle choisie, puis de plus en plus basse à chaque reconnexion (connexion faible)
-  const qualityFor = (attempt: number) => LADDER[Math.min(LADDER.length - 1, Math.max(0, LADDER.indexOf(qual)) + Math.floor(attempt / 2))];
-  const play = async (c: Channel, attempt = 0) => {
+  const play = async (c: Channel) => {
     setErr('');
     if (tab === 'omnix') {
-      try {
-        const r = await api<any>(E.tvResolve, { body: { playUrl: c.url, quality: qualityFor(attempt) } });
-        setNow({ name: c.name, src: r?.url || c.url, ch: c });
-      } catch (e: any) { if (attempt > 0) throw e; setErr(e.message); }
+      try { const r = await api<any>(E.tvResolve, { body: { playUrl: c.url } }); setNow({ name: c.name, src: r?.url || c.url, ch: c }); } catch (e: any) { setErr(e.message); }
     } else setNow({ name: c.name, src: c.url, ch: c });
-    if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
   if (!user) return null;
   return (
     <>
       <h1>TV en direct</h1>
-      {now && <div className="card"><b>{now.name}</b><Player src={now.src} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
-      <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+      {now && <div className="card"><b>{now.name}</b><Player src={now.src} proxy={proxied} live onRetry={() => play(now.ch)} /></div>}
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Ma playlist</button>

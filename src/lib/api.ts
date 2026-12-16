@@ -1,5 +1,3 @@
-import { getLocale } from './i18n';
-
 const BASE = '/api/';
 const LEGACY = /unie\s?space/gi;
 /** Remplace l'ancien nom de marque dans tous les textes affichables (les URL et domaines restent intacts). */
@@ -36,7 +34,7 @@ type Opts = { method?: string; body?: unknown; query?: Record<string, string | n
 export async function api<T = any>(path: string, opts: Opts = {}, retry = true): Promise<T> {
   const q = Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]);
   const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
-  const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
+  const headers: Record<string, string> = {};
   const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
@@ -56,7 +54,6 @@ export function list<T>(r: any): T[] { return Array.isArray(r) ? r : (r?.items ?
 export const fullName = (u?: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Utilisateur';
 const MEDIA = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || 'https://unie.space';
 export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
-export const handle = (u?: { username?: string; firstName?: string } | null) => '@' + String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
 export const ago = (iso?: string) => {
   if (!iso) return ''; const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'à l’instant'; if (s < 3600) return Math.floor(s / 60) + ' min';

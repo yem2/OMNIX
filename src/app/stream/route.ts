@@ -41,20 +41,11 @@ export async function GET(req: NextRequest) {
   const range = req.headers.get('range'); if (range) h.Range = range;
 
   let res: { r: Response; url: string };
-  try {
-    res = await open(u, h, ctrl.signal);
-    // Beaucoup de serveurs IPTV refusent (401/403) les agents inconnus et acceptent un lecteur classique : une seule nouvelle tentative.
-    if (res.r.status === 401 || res.r.status === 403) {
-      res.r.body?.cancel().catch(() => {});
-      res = await open(u, { ...h, 'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20' }, ctrl.signal);
-    }
-  }
+  try { res = await open(u, h, ctrl.signal); }
   catch (e: any) { clearTimeout(timer); return new Response('upstream: ' + (e.message || 'erreur'), { status: 502 }); }
   clearTimeout(timer);
 
   const { r, url } = res;
-  // Le serveur du flux a refusé (401/403/404…) : on le dit clairement en 502 plutôt que de renvoyer un 401 qu'on confondrait avec l'authentification OMNIX.
-  if (!r.ok) { r.body?.cancel().catch(() => {}); return new Response('upstream ' + r.status, { status: 502, headers: { 'x-upstream-status': String(r.status) } }); }
   const ct = r.headers.get('content-type') || '';
   if (r.ok && (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url))) {
     const text = await r.text();
