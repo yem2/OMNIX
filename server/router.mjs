@@ -107,14 +107,14 @@ async function messagesRoute(method, path, ctx) {
 async function adminRoute(method, path, ctx) {
   const store = await getStore();
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
-  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
   const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  // Mode démo (ADMIN_USER_IDS vide) = ouvert ; sinon l'uid doit figurer dans la liste.
   const isAdmin = ADMIN_IDS.length === 0 || ADMIN_IDS.includes(ctx.uid);
 
   // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
   if (sub === '/channel-requests' && method === 'POST') {
     const b = await json(ctx);
-    const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid });
+    const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid || null });
     return { id };
   }
 
