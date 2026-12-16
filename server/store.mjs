@@ -8,6 +8,8 @@
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
+function ymd(d) { const x = new Date(d); return `${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+
 class MemoryStore {
   constructor() {
     this.users = new Map();
@@ -187,6 +189,13 @@ class MemoryStore {
     return out.slice(0, limit);
   }
   listBroadcasts() { return [...this.broadcasts].reverse(); }
+  metrics(days = 14) {
+    const now = new Date(); const labels = []; const mMap = {}; const cMap = {};
+    for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = ymd(d); labels.push(k); mMap[k] = 0; cMap[k] = 0; }
+    for (const c of this.convs.values()) { const k = ymd(c.created_at); if (k in cMap) cMap[k]++; }
+    for (const c of this.convs.values()) for (const m of c.messages) { const k = ymd(m.created_at); if (k in mMap) mMap[k]++; }
+    return { labels, messages: labels.map((k) => mMap[k]), conversations: labels.map((k) => cMap[k]) };
+  }
   createBroadcast({ title, body, authorId }) {
     const id = randomUUID();
     this.broadcasts.push({ id, title: title || '', body: body || '', authorId, createdAt: new Date().toISOString() });
@@ -442,6 +451,17 @@ class PgStore {
     return rows;
   }
   async listBroadcasts() { const { rows } = await this.pool.query('SELECT * FROM broadcasts ORDER BY created_at DESC'); return rows; }
+  async metrics(days = 14) {
+    const now = new Date(); const labels = [];
+    for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); labels.push(ymd(d)); }
+    const { rows: mr } = await this.pool.query(
+      `SELECT TO_CHAR(created_at,'MM-DD') AS d, COUNT(*)::int AS n FROM messages WHERE created_at >= CURRENT_DATE - $1::int GROUP BY d ORDER BY d`, [days]);
+    const { rows: cr } = await this.pool.query(
+      `SELECT TO_CHAR(created_at,'MM-DD') AS d, COUNT(*)::int AS n FROM conversations WHERE created_at >= CURRENT_DATE - $1::int GROUP BY d ORDER BY d`, [days]);
+    const mMap = Object.fromEntries(mr.map((r) => [r.d, Number(r.n)]));
+    const cMap = Object.fromEntries(cr.map((r) => [r.d, Number(r.n)]));
+    return { labels, messages: labels.map((k) => mMap[k] || 0), conversations: labels.map((k) => cMap[k] || 0) };
+  }
   async createBroadcast({ title, body, authorId }) {
     const id = randomUUID();
     await this.pool.query('INSERT INTO broadcasts (id, title, body, author_id) VALUES ($1,$2,$3,$4)', [id, title || '', body || '', authorId]);
