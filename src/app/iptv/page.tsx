@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/Icons';
-import Player from '@/components/Player';
+import Player, { type PlayerHandle } from '@/components/Player';
 import { proxied } from '@/lib/stream';
 import { api, list, media } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
@@ -25,6 +25,7 @@ export default function Iptv() {
   const [group, setGroup] = useState(''); const [q, setQ] = useState(''); const [max, setMax] = useState(PAGE);
   const [now, setNow] = useState<{ name: string; src: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [qual, setQual] = useState('auto');
+  const playerRef = useRef<PlayerHandle>(null);
 
   useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
   useEffect(() => {
@@ -36,6 +37,19 @@ export default function Iptv() {
   const groups = useMemo(() => Array.from(new Set(channels.map((c) => c.group || 'Autres'))).sort(), [channels]);
   const shown = useMemo(() => channels.filter((c) => (!group || c.group === group) && (!q || c.name.toLowerCase().includes(q.toLowerCase()))), [channels, group, q]);
   useEffect(() => { setGroup(''); setMax(PAGE); }, [tab]);
+  // Renouvelle le jeton/URL du flux en continu (les fournisseurs IPTV signent l'URL
+  // avec une courte durée de vie) : on ré-appelle tv/live/resolve et on échange la
+  // source HLS à la volée, sans couper la lecture. Évite le « ça marchait puis ça bug ».
+  useEffect(() => {
+    if (tab !== 'omnix' || !now) return;
+    const id = setInterval(async () => {
+      try {
+        const r = await api<any>(E.tvResolve, { body: { playUrl: now.ch.url, quality: qualityFor(0) } });
+        const u = r?.url; if (u) playerRef.current?.update(u);
+      } catch {}
+    }, 100000);
+    return () => clearInterval(id);
+  }, [now, tab, qual]);
 
   const save = (channels: Channel[], u: string) => { setMine(channels); try { localStorage.setItem(LS, JSON.stringify({ url: u, channels })); } catch { setErr('Playlist trop volumineuse pour être mémorisée (lecture possible pour cette session).'); } };
   const load = async () => {
@@ -70,7 +84,7 @@ export default function Iptv() {
   return (
     <>
       <h1>TV en direct</h1>
-      {now && <div className="card"><b>{now.name}</b><Player src={now.src} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
+      {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
       <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>
