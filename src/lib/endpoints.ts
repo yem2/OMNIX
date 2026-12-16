@@ -59,7 +59,11 @@ export const E = {
   notifRead: (id: string) => `notifications/${id}/read`,
   // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
   adminStats: 'admin/stats', adminUsers: 'admin/users', adminActivity: 'admin/activity', adminMetrics: 'admin/metrics',
-  adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
   adminChannels: 'admin/channels', adminChannelsBulk: 'admin/channels/bulk',
   adminChannel: (id: string) => `admin/channels/${id}`,
+  adminChannelRequests: 'admin/channel-requests',
+  adminChannelRequest: (id: string) => `admin/channel-requests/${id}`,
+  adminChannelCatalog: 'admin/channel-catalog',
+  adminChannelCatalogItem: (id: string) => `admin/channel-catalog/${id}`,
+  adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };

@@ -202,9 +202,20 @@ async function messagesRoute(method, path, ctx) {
 
 async function adminRoute(method, path, ctx) {
   const store = await getStore();
-  const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (ADMIN_IDS.length && !ADMIN_IDS.includes(ctx.uid)) throw new ApiError(403, 'Accès super-admin refusé');
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
+  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const isAdmin = ADMIN_IDS.length === 0 || ADMIN_IDS.includes(ctx.uid);
+
+  // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
+  if (sub === '/channel-requests' && method === 'POST') {
+    const b = await json(ctx);
+    const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid });
+    return { id };
+  }
+
+  if (!isAdmin) throw new ApiError(403, 'Accès super-admin refusé');
+
   if (sub === '/stats' && method === 'GET') return await store.stats();
   if (sub === '/users' && method === 'GET') return await store.listUsers();
   if (sub === '/broadcasts') {
@@ -257,6 +268,22 @@ async function adminRoute(method, path, ctx) {
   }
   if (sub === '/activity' && method === 'GET') return await store.recentActivity(20);
   if (sub === '/metrics' && method === 'GET') return await store.metrics(14);
+
+  // Catalogue « versions » (originale / française) — table `channels`.
+  // Les chaînes TV lisibles en direct vivent dans `tv_channels` sous /admin/channels.
+  if (sub === '/channel-catalog' && method === 'GET') return await store.listChannelCatalog();
+  if (sub === '/channel-catalog' && method === 'POST') { const b = await json(ctx); return { id: await store.createChannelCatalog(b) }; }
+  const ccm = sub.match(/^\/channel-catalog\/([^/]+)$/);
+  if (ccm) {
+    if (method === 'PUT') { const b = await json(ctx); return await store.updateChannelCatalog(ccm[1], b); }
+    if (method === 'DELETE') { await store.deleteChannelCatalog(ccm[1]); return { ok: true }; }
+  }
+  // Demandes de chaînes : lecture + changement de statut (admin)
+  if (sub === '/channel-requests' && method === 'GET') return await store.listChannelRequests();
+  const rm = sub.match(/^\/channel-requests\/([^/]+)$/);
+  if (rm) {
+    if (method === 'PUT') { const b = await json(ctx); return await store.setChannelRequestStatus(rm[1], b.status); }
+  }
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
 

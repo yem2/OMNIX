@@ -11,9 +11,11 @@ type Metrics = { labels: string[]; messages: number[]; conversations: number[] }
 type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number };
 type ACT = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string; is_group?: boolean; conv_name?: string | null; first_name?: string | null; last_name?: string | null; username?: string | null };
 type BC = { id: string; title: string; body: string; createdAt: string };
+type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; created_at?: string };
+type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Ch = { id: string; name: string; group?: string; logo?: string | null; playUrl: string; active?: boolean; sort?: number };
-type Tab = 'overview' | 'clients' | 'tv' | 'broadcasts' | 'settings';
+type Tab = 'overview' | 'clients' | 'tv' | 'channels' | 'broadcasts' | 'settings';
 
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
 const initialsOf = (n?: string) => { const p = (n || '').trim().split(/\s+/); return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?'; };
@@ -27,10 +29,14 @@ export default function Admin() {
   const [users, setUsers] = useState<AU[]>([]);
   const [activity, setActivity] = useState<ACT[]>([]);
   const [bcs, setBcs] = useState<BC[]>([]);
+  const [channels, setChannels] = useState<CH[]>([]);
+  const [requests, setRequests] = useState<CR[]>([]);
   const [set, setSet] = useState<Settings>({});
   const [err, setErr] = useState('');
   const [title, setTitle] = useState(''); const [body, setBody] = useState('');
   const [q, setQ] = useState('');
+  const [cName, setCName] = useState(''); const [cCat, setCCat] = useState(''); const [cOrig, setCOrig] = useState(''); const [cFr, setCFr] = useState('');
+  const [rName, setRName] = useState(''); const [rUrl, setRUrl] = useState(''); const [rNote, setRNote] = useState(''); const [rLang, setRLang] = useState('original');
   const [chs, setChs] = useState<Ch[]>([]);
   const [chName, setChName] = useState(''); const [chGroup, setChGroup] = useState(''); const [chLogo, setChLogo] = useState(''); const [chUrl, setChUrl] = useState('');
   const [m3u, setM3u] = useState(''); const [chErr, setChErr] = useState(''); const [chOk, setChOk] = useState('');
@@ -38,14 +44,16 @@ export default function Admin() {
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [s, m, u, a, b, st, ch] = await Promise.all([
+      const [s, m, u, a, b, tv, ch, cr, st] = await Promise.all([
         api<any>(E.adminStats), api<any>(E.adminMetrics), api<any>(E.adminUsers),
-        api<any>(E.adminActivity), api<any>(E.adminBroadcasts), api<any>(E.adminSettings),
-        api<any>(E.adminChannels).catch(() => []),
+        api<any>(E.adminActivity), api<any>(E.adminBroadcasts), api<any>(E.adminChannels).catch(() => []),
+        api<any>(E.adminChannelCatalog).catch(() => []),
+        api<any>(E.adminChannelRequests).catch(() => []), api<any>(E.adminSettings),
       ]);
       setStats(s); setMetrics(m || null); setUsers(Array.isArray(u) ? u : []);
-      setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []); setSet(st || {});
-      setChs(Array.isArray(ch) ? ch : []);
+      setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []);
+      setChs(Array.isArray(tv) ? tv : []);
+      setChannels(Array.isArray(ch) ? ch : []); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
   useEffect(() => { if (user) load(); }, [user, load]);
@@ -58,6 +66,20 @@ export default function Admin() {
   const toggle = async (k: keyof Settings) => {
     const next = { ...set, [k]: !set[k] }; setSet(next);
     try { await api(E.adminSettings, { method: 'PUT', body: next }); } catch (e: any) { setErr(e.message); }
+  };
+  const addCatalogChannel = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!cName.trim()) return;
+    try { await api(E.adminChannelCatalog, { method: 'POST', body: { name: cName, category: cCat || null, originalUrl: cOrig || null, frenchUrl: cFr || null } }); setCName(''); setCCat(''); setCOrig(''); setCFr(''); load(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const updCatalogChannel = async (id: string, patch: Record<string, unknown>) => { try { await api(E.adminChannelCatalogItem(id), { method: 'PUT', body: patch }); load(); } catch (e: any) { setErr(e.message); } };
+  const delCatalogChannel = async (id: string) => { try { await api(E.adminChannelCatalogItem(id), { method: 'DELETE' }); load(); } catch (e: any) { setErr(e.message); } };
+  const setReqStatus = async (id: string, status: string) => { try { await api(E.adminChannelRequest(id), { method: 'PUT', body: { status } }); load(); } catch (e: any) { setErr(e.message); } };
+
+  const addRequest = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!rName.trim()) return;
+    try { await api(E.adminChannelRequests, { method: 'POST', body: { channelName: rName, requestedUrl: rUrl || null, note: rNote || null, language: rLang } }); setRName(''); setRUrl(''); setRNote(''); setRLang('original'); load(); }
+    catch (e: any) { setErr(e.message); }
   };
 
   // --- Chaînes TV ---
@@ -112,10 +134,11 @@ export default function Admin() {
     { id: 'overview', label: 'Supervision', icon: 'compass' },
     { id: 'clients', label: 'Clients', icon: 'users' },
     { id: 'tv', label: 'Chaînes TV', icon: 'tv' },
+    { id: 'channels', label: 'Chaînes & versions', icon: 'comment' },
     { id: 'broadcasts', label: 'Annonces', icon: 'fire' },
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -255,6 +278,67 @@ export default function Admin() {
           </section>
         )}
 
+        {tab === 'channels' && (
+          <>
+            <section className="acgrid">
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><Icon n="chat" size={16} /> Demandes en attente</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{requests.filter((r) => r.status === 'pending').length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>à traiter</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><Icon n="tv" size={16} /> Chaînes</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>au catalogue</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><Icon n="comment" size={16} /> Versions originales</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => c.has_original).length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>avec source</span></div>
+              <div className="kpi"><div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--mut)', fontSize: 13, fontWeight: 600 }}><Icon n="fire" size={16} /> Versions françaises</div><b style={{ fontSize: 30, display: 'block', margin: '8px 0 2px' }}>{channels.filter((c) => c.has_french).length}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>doublées / sous-titrées</span></div>
+            </section>
+
+            <div className="ac2">
+              <section className="card" style={{ padding: 18 }}>
+                <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="chat" size={18} /> Demandes de chaînes</h2>
+                <div style={{ display: 'grid', gap: 2 }}>
+                  {requests.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Aucune demande pour l’instant.</p>}
+                  {requests.map((r) => (
+                    <div key={r.id} style={{ borderTop: '1px solid var(--line)', padding: '10px 0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                        <div style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{r.channel_name || 'Chaîne'}</b> <span className="muted" style={{ fontSize: 12 }}>{r.language === 'french' ? '· version française' : r.language === 'both' ? '· originale + française' : '· version originale'}</span></div>
+                        <ReqStatus s={r.status} />
+                      </div>
+                      {r.note && <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{r.note}</p>}
+                      <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {r.status !== 'approved' && <button className="btn" onClick={() => setReqStatus(r.id, 'approved')}>Approuver</button>}
+                        {r.status !== 'rejected' && <button className="btn ghost" onClick={() => setReqStatus(r.id, 'rejected')}>Rejeter</button>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <form onSubmit={addRequest} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+                  <input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Nom de la chaîne demandée" style={inp} />
+                  <input value={rUrl} onChange={(e) => setRUrl(e.target.value)} placeholder="URL (optionnel)" style={inp} />
+                  <select value={rLang} onChange={(e) => setRLang(e.target.value)} style={inp}>
+                    <option value="original">Version originale</option>
+                    <option value="french">Version française</option>
+                    <option value="both">Les deux</option>
+                  </select>
+                  <input value={rNote} onChange={(e) => setRNote(e.target.value)} placeholder="Note" style={inp} />
+                  <button className="btn" disabled={!rName.trim()}>Ajouter la demande</button>
+                </form>
+              </section>
+
+              <section className="card" style={{ padding: 18 }}>
+                <h2 style={{ marginTop: 0, fontSize: 16 }}>Nouvelle chaîne</h2>
+                <form onSubmit={addCatalogChannel} style={{ display: 'grid', gap: 8 }}>
+                  <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Nom de la chaîne" style={inp} />
+                  <input value={cCat} onChange={(e) => setCCat(e.target.value)} placeholder="Catégorie (Sport, Films…)" style={inp} />
+                  <input value={cOrig} onChange={(e) => setCOrig(e.target.value)} placeholder="URL version originale" style={inp} />
+                  <input value={cFr} onChange={(e) => setCFr(e.target.value)} placeholder="URL version française" style={inp} />
+                  <button className="btn" disabled={!cName.trim()}>Ajouter la chaîne</button>
+                </form>
+              </section>
+            </div>
+
+            <section className="card" style={{ padding: 18, marginTop: 16 }}>
+              <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="tv" size={18} /> Catalogue des chaînes &amp; versions</h2>
+              {channels.length === 0 && <p className="muted" style={{ fontSize: 13 }}>Aucune chaîne au catalogue.</p>}
+              {channels.map((ch) => <ChannelRow key={ch.id} ch={ch} onSave={updCatalogChannel} onDelete={delCatalogChannel} />)}
+            </section>
+          </>
+        )}
+
         {tab === 'tv' && (
           <section className="card" style={{ padding: 18 }}>
             {chErr && <p className="err" style={{ margin: '0 0 8px' }}>{chErr}</p>}
@@ -376,6 +460,38 @@ function LineChart({ labels, messages, conversations }: { labels: string[]; mess
 
 const th: React.CSSProperties = { padding: '8px 6px', fontWeight: 600, fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '.5px' };
 const td: React.CSSProperties = { padding: '10px 6px' };
+function Badge({ on, label }: { on?: boolean; label: string }) {
+  return <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: on ? 'var(--a)' : 'var(--field)', color: on ? '#fff' : 'var(--mut)' }}>{label}</span>;
+}
+function ReqStatus({ s }: { s?: string }) {
+  const map: Record<string, [string, string, string]> = {
+    pending: ['En attente', '#b45309', '#fef3e2'], approved: ['Approuvée', '#15803d', '#e9f8ef'], rejected: ['Rejetée', '#be123c', '#fdeaee'],
+  };
+  const [t, c, bg] = map[s || 'pending'] || map.pending;
+  return <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: bg, color: c, whiteSpace: 'nowrap' }}>{t}</span>;
+}
+function ChannelRow({ ch, onSave, onDelete }: { ch: CH; onSave: (id: string, p: Record<string, unknown>) => void; onDelete: (id: string) => void }) {
+  const [o, setO] = useState(ch.original_url || '');
+  const [f, setF] = useState(ch.french_url || '');
+  const same = o === (ch.original_url || '') && f === (ch.french_url || '');
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', padding: '12px 0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0 }}><b>{ch.name || 'Sans nom'}</b> {ch.category && <span className="muted" style={{ fontSize: 12 }}>· {ch.category}</span>}</div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <Badge on={ch.has_original} label="Original" />
+          <Badge on={ch.has_french} label="FR" />
+          <button className="btn ghost" onClick={() => onDelete(ch.id)} aria-label="Supprimer" style={{ padding: '6px 10px' }}><Icon n="out" size={16} /></button>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+        <input value={o} onChange={(e) => setO(e.target.value)} placeholder="URL version originale" style={inp} />
+        <input value={f} onChange={(e) => setF(e.target.value)} placeholder="URL version française" style={inp} />
+      </div>
+      <button className="btn" style={{ marginTop: 8 }} disabled={same} onClick={() => onSave(ch.id, { originalUrl: o || null, frenchUrl: f || null })}>Enregistrer les versions</button>
+    </div>
+  );
+}
 const inp: React.CSSProperties = { height: 44, padding: '0 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--field)', color: 'var(--txt)', fontSize: 14, fontFamily: 'inherit' };
 function Toggle({ label, desc, on, onClick }: { label: string; desc?: string; on: boolean; onClick: () => void }) {
   return (
