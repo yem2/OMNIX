@@ -1,0 +1,132 @@
+// OMNIX — routeur HTTP partagé (messagerie + super-admin).
+// Sert de cœur à la fois pour le serveur autonome (server/api.mjs) et pour les
+// route handlers Next (src/app/api/messages, src/app/api/admin) déployés sur Vercel.
+//
+// `ctx` (contexte de requête) fourni par chaque intégration :
+//   { uid, name, avatar, contentType, async json(), async raw(): Buffer, async text() }
+import { getStore, ApiError } from './store.mjs';
+
+function readRawFrom(ctx) { return ctx.raw(); }
+async function json(ctx) {
+  const ct = ctx.contentType || '';
+  if (!ct.includes('application/json')) return {};
+  try { return JSON.parse(await ctx.text()); } catch { throw new ApiError(400, 'JSON invalide'); }
+}
+function parseMultipart(buf, contentType) {
+  const m = contentType?.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!m) return { fields: {}, file: null };
+  const b = '--' + (m[1] || m[2]).trim();
+  const bbuf = Buffer.from(b);
+  const parts = [];
+  let start = buf.indexOf(bbuf);
+  if (start < 0) return { fields: {}, file: null };
+  start += bbuf.length;
+  while (true) {
+    const end = buf.indexOf(bbuf, start);
+    if (end < 0) break;
+    let p = buf.slice(start, end);
+    if (p[0] === 0x0d && p[1] === 0x0a) p = p.slice(2);
+    if (p[p.length - 2] === 0x0d && p[p.length - 1] === 0x0a) p = p.slice(0, p.length - 2);
+    if (p.length) parts.push(p);
+    start = end + bbuf.length;
+  }
+  let file = null; const fields = {};
+  for (const part of parts) {
+    const he = part.indexOf('\r\n\r\n'); if (he < 0) continue;
+    const header = part.slice(0, he).toString('utf8');
+    const body = part.slice(he + 4);
+    const nameM = header.match(/name="([^"]+)"/i);
+    const fileM = header.match(/filename="([^"]*)"/i);
+    const ctM = header.match(/Content-Type:\s*([^\r\n]+)/i);
+    if (!nameM) continue;
+    if (fileM && fileM[1]) file = { name: fileM[1], mime: ctM ? ctM[1].trim() : 'application/octet-stream', buffer: body };
+    else fields[nameM[1]] = body.toString('utf8');
+  }
+  return { fields, file };
+}
+
+async function messagesRoute(method, path, ctx) {
+  const store = await getStore();
+  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  if (ctx.name || ctx.avatar) store.upsertUser({ id: ctx.uid, firstName: ctx.name, avatarUrl: ctx.avatar });
+
+  const sub = path.replace(/^\/(api|omnix)\/messages/, '').replace(/\/+$/, '');
+  if (sub === '/conversations') {
+    if (method === 'GET') return await store.listConversations(ctx.uid);
+    if (method === 'POST') {
+      const { memberIds = [], members = [], name, isGroup } = await json(ctx);
+      const cid = await store.createConversation({ creatorId: ctx.uid, memberIds, members, name, isGroup });
+      return { id: cid };
+    }
+  }
+  if (sub === '/conversations/archived') { if (method === 'GET') return await store.listConversations(ctx.uid, { archived: true }); }
+  if (sub === '/conversations/group') {
+    if (method === 'POST') {
+      const { name, memberIds = [], members = [] } = await json(ctx);
+      const cid = await store.createConversation({ creatorId: ctx.uid, memberIds, members, name, isGroup: true });
+      return { id: cid };
+    }
+  }
+  if (sub === '/unread-count') { if (method === 'GET') return { count: await store.unreadCount(ctx.uid) }; }
+  if (sub === '/requests') { if (method === 'GET') return []; }
+
+  const m = sub.match(/^\/conversations\/([^/]+)(\/.*)?$/);
+  if (m) {
+    const cid = m[1]; const rest = m[2] || '';
+    if (rest === '') {
+      if (method === 'GET') { const r = await store.getConversation(ctx.uid, cid); if (!r) throw new ApiError(404, 'Conversation introuvable'); return r; }
+      if (method === 'POST') {
+        const b = await json(ctx);
+        if (b.content === undefined && b.replyToId === undefined && b.attachmentUrl === undefined) throw new ApiError(400, 'Contenu requis');
+        return await store.sendMessage(ctx.uid, cid, { content: b.content, replyToId: b.replyToId });
+      }
+    }
+    if (rest === '/attachment') {
+      if (method === 'POST') {
+        const buf = await readRawFrom(ctx);
+        const { fields, file } = parseMultipart(buf, ctx.contentType);
+        if (!file) throw new ApiError(400, 'Fichier requis');
+        const dataUrl = `data:${file.mime};base64,${file.buffer.toString('base64')}`;
+        return await store.sendMessage(ctx.uid, cid, { attachmentUrl: dataUrl, attachmentMime: file.mime, content: fields.content || '' });
+      }
+    }
+    if (rest === '/read' && method === 'POST') { await store.markRead(ctx.uid, cid); return { ok: true }; }
+    if (rest === '/unread' && method === 'POST') { await store.markUnread(ctx.uid, cid); return { ok: true }; }
+    if (rest === '/pin' && method === 'POST') { await store.setPin(ctx.uid, cid, true); return { ok: true }; }
+    if (rest === '/pin' && method === 'DELETE') { await store.setPin(ctx.uid, cid, false); return { ok: true }; }
+    if (rest === '/archive' && method === 'POST') { await store.setArchive(ctx.uid, cid, true); return { ok: true }; }
+    if (rest === '/archive' && method === 'DELETE') { await store.setArchive(ctx.uid, cid, false); return { ok: true }; }
+    if ((rest === '/request/accept' || rest === '/request/decline') && method === 'POST') { return { ok: true }; }
+    if (rest === '/ephemeral' && method === 'PUT') { const b = await json(ctx); await store.setEphemeral(cid, Number(b.seconds) || 0); return { ok: true }; }
+    if (rest === '/group/name' && method === 'PATCH') { const b = await json(ctx); await store.renameGroup(cid, b.name); return { ok: true }; }
+    if (rest === '/group/leave' && method === 'POST') { await store.leaveGroup(ctx.uid, cid); return { ok: true }; }
+  }
+  throw new ApiError(404, `Endpoint messages non pris en charge : ${method} ${path}`);
+}
+
+async function adminRoute(method, path, ctx) {
+  const store = await getStore();
+  const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (ADMIN_IDS.length && !ADMIN_IDS.includes(ctx.uid)) throw new ApiError(403, 'Accès super-admin refusé');
+  const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
+  if (sub === '/stats' && method === 'GET') return await store.stats();
+  if (sub === '/users' && method === 'GET') return await store.listUsers();
+  if (sub === '/broadcasts') {
+    if (method === 'GET') return await store.listBroadcasts();
+    if (method === 'POST') { const b = await json(ctx); const id = await store.createBroadcast({ title: b.title, body: b.body, authorId: ctx.uid }); return { id }; }
+  }
+  if (sub === '/settings') {
+    if (method === 'GET') return await store.getSettings();
+    if (method === 'PUT') { const b = await json(ctx); return await store.setSettings(b); }
+  }
+  throw new ApiError(404, `Admin : ${method} ${path}`);
+}
+
+export async function routeApi(method, path, ctx) {
+  if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
+  if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
+  if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
+  throw new ApiError(404, 'Introuvable');
+}
+
+export { ApiError };

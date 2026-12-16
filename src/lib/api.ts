@@ -1,6 +1,12 @@
 import { getLocale } from './i18n';
 
 const BASE = '/api/';
+// Les endpoints OMNIX (messagerie + super-admin) sont servis en natif par Next sous
+// /omnix/* — ils ne doivent jamais être proxysés vers unie.space via /api/*.
+const OMNIX_PREFIXES = ['messages/', 'admin/'];
+function baseFor(path: string) {
+  return OMNIX_PREFIXES.some((p) => path.startsWith(p)) ? '/omnix/' : BASE;
+}
 const LEGACY = /unie\s?space/gi;
 /** Remplace l'ancien nom de marque dans tous les textes affichables (les URL et domaines restent intacts). */
 function clean<T>(v: T): T {
@@ -56,7 +62,7 @@ export async function api<T = any>(path: string, opts: Opts = {}, retry = true):
   if (CURRENT_AVATAR) headers['X-User-Avatar'] = CURRENT_AVATAR;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
-  const res = await fetch(BASE + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
+  const res = await fetch(baseFor(path) + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
   if (res.status === 401 && retry && session.refresh()) {
     refreshing ??= doRefresh().finally(() => { refreshing = null; });
     if (await refreshing) return api<T>(path, opts, false);
