@@ -54,12 +54,16 @@ export default function Iptv() {
   const qualityFor = (attempt: number) => LADDER[Math.min(LADDER.length - 1, Math.max(0, LADDER.indexOf(qual)) + Math.floor(attempt / 2))];
   const play = async (c: Channel, attempt = 0) => {
     setErr('');
+    // Fragment de cache-busting : il est ignoré par le réseau (jamais envoyé) mais
+    // change la valeur de `src` à chaque reconnexion, forçant le Player à détruire
+    // l'ancienne instance HLS et à rejouer réellement (sinon « Reconnexion… » en boucle).
+    const bust = attempt > 0 ? '#r' + attempt : '';
     if (tab === 'omnix') {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: c.url, quality: qualityFor(attempt) } });
-        setNow({ name: c.name, src: r?.url || c.url, ch: c });
+        setNow({ name: c.name, src: (r?.url || c.url) + bust, ch: c });
       } catch (e: any) { if (attempt > 0) throw e; setErr(e.message); }
-    } else setNow({ name: c.name, src: c.url, ch: c });
+    } else setNow({ name: c.name, src: c.url + bust, ch: c });
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   if (!user) return null;

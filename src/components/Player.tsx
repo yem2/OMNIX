@@ -42,7 +42,11 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
   useEffect(() => {
     via.current = false; forced.current = false; retries.current = 0; stuck.current = 0; healthy.current = 0; started.current = false;
     setForce(false); setBehind(false); setLoading(true);
-    if (px.current && (prefer.current || /^http:\/\//i.test(src))) {
+    // Lecture DIRECTE en priorité (côté client, sans relay Vercel) : seul un flux en
+    // http:// (injouable directement) passe par le relay. Sinon on tente le direct, et
+    // le relay n'intervient qu'en dernier recours via fail(). Évite les coupures du
+    // relay serverless Vercel sur les flux live.
+    if (px.current && /^http:\/\//i.test(src)) {
       via.current = true;
       px.current(src).then(setCur).catch(() => reconnect());
     } else setCur(src);
@@ -52,7 +56,7 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
   useEffect(() => {
     const v = ref.current; if (!v || !cur) return;
     let dead = false;
-    const m3u8 = force || /m3u8/i.test(cur) || /m3u8/i.test(src);
+    const m3u8 = force || /m3u8/i.test(cur) || /m3u8/i.test(src) || cur.startsWith('/stream');
     if (m3u8 && (force || !v.canPlayType('application/vnd.apple.mpegurl'))) {
       import('hls.js').then(({ default: Hls }) => {
         if (dead) return;
@@ -71,10 +75,15 @@ export default function Player({ src, poster, live, chanKey, proxy, onReconnect 
     return () => { dead = true; hlsRef.current?.destroy(); hlsRef.current = null; v.removeAttribute('src'); v.load(); };
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si la lecture n'a jamais démarré après 15 s : solution suivante (jamais d'erreur affichée)
+  // Ne coupe PAS un flux live qui bufferise : on ne passe à la solution suivante
+  // (reconnect) que si, après 25 s, aucune donnée n'est arrivée (readyState 0 = mort).
+  // Évite les boucles de spinner sur les chaînes lentes / en direct.
   useEffect(() => {
     if (!cur) return;
-    const t = setTimeout(() => { if (!started.current) fail(); }, 15000);
+    const t = setTimeout(() => {
+      const v = ref.current;
+      if (!started.current && (!v || v.readyState === 0)) reconnect();
+    }, 25000);
     return () => clearTimeout(t);
   }, [cur, force, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
