@@ -6,7 +6,7 @@ import { E } from '@/lib/endpoints';
 import { I18nProvider } from '@/lib/i18n';
 import { RealtimeProvider } from '@/lib/realtime';
 import { CallsProvider } from '@/lib/calls';
-import IncomingCallBanner from './IncomingCallBanner';
+import CallScreen from './CallScreen';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {}); }, []);
@@ -20,7 +20,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         <RealtimeProvider>
           <CallsProvider>
-            <IncomingCallBanner />
+            <CallScreen />
             {children}
           </CallsProvider>
         </RealtimeProvider>

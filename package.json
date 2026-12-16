@@ -3,9 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "author": "YEMTE NOUBISSIE JORES",
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
-  "dependencies": { "hls.js": "^1.5.15",
-    "next": "^14.2.15", "react": "^18.3.1", "react-dom": "^18.3.1",
-    "firebase": "^10.12.2", "socket.io-client": "^4.7.5" },
-  "devDependencies": { "@types/node": "^20.14.0", "@types/react": "^18.3.3", "@types/react-dom": "^18.3.0", "typescript": "^5.5.4" }
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "firebase": "^10.12.2",
+    "hls.js": "^1.5.15",
+    "next": "^14.2.15",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.7.5",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "typescript": "^5.5.4"
+  }
 }
