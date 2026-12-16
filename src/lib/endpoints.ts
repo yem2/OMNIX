@@ -67,6 +67,7 @@ export const E = {
   adminChannelRequests: 'admin/channel-requests',
   adminChannelRequest: (id: string) => `admin/channel-requests/${id}`,
   publicChannelCatalog: 'tv/status',
+  publicVodStatus: 'vod/status',
   adminChannelHealthCheck: (id: string) => `admin/channels/${id}/check`,
   adminChannelHealthCheckAll: 'admin/channels/check-all',
   adminChannelCatalog: 'admin/channel-catalog',

@@ -465,6 +465,13 @@ export async function routeApi(method, path, ctx) {
       last_error: c.lastError || null, checked_at: c.checkedAt || null,
     }));
   }
+  // Endpoint public : inventaire VOD (métadonnées seules, sans source) pour vérifier le catalogue.
+  if (path === '/omnix/vod/status' && method === 'GET') {
+    const items = await (await getStore()).listVod();
+    const byCat = {};
+    for (const v of items) byCat[v.category] = (byCat[v.category] || 0) + 1;
+    return { total: items.length, byCategory: byCat, items: items.map((v) => ({ id: v.id, archiveId: v.archiveId, title: v.title, category: v.category, kind: v.kind, year: v.year || null })) };
+  }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);

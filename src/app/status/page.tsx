@@ -15,10 +15,15 @@ const HEALTH: Record<string, { label: string; color: string; bg: string; dot: st
 type H = 'working' | 'broken' | 'unavailable' | 'unknown';
 const hStatus = (c: CH): H => { const s = c.status; return (s === 'active' || !s || !HEALTH[s as H]) ? 'unknown' : (s as H); };
 
+type VStatus = { total: number; byCategory: Record<string, number> };
 export default function StatusPage() {
   const [chs, setChs] = useState<CH[] | null>(null);
+  const [vod, setVod] = useState<VStatus | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api<any>(E.publicChannelCatalog).then((r) => setChs(Array.isArray(r) ? r : [])).catch((e) => setErr(e?.message || 'Indisponible')); }, []);
+  useEffect(() => {
+    api<any>(E.publicChannelCatalog).then((r) => setChs(Array.isArray(r) ? r : [])).catch((e) => setErr(e?.message || 'Indisponible'));
+    api<any>(E.publicVodStatus).then((r) => setVod(r && typeof r.total === 'number' ? r : null)).catch(() => {});
+  }, []);
 
   const counts = { working: 0, broken: 0, unavailable: 0, unknown: 0 };
   (chs || []).forEach((c) => { counts[hStatus(c)]++; });
@@ -67,6 +72,18 @@ export default function StatusPage() {
           );
         })}
       </div>
+
+      {vod && (
+        <>
+          <h2 style={{ fontSize: 16, margin: '22px 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="play" size={18} /> Catalogue VOD ({vod.total})</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {Object.entries(vod.byCategory || {}).map(([c, n]) => (
+              <span key={c} style={{ fontSize: 12, fontWeight: 600, padding: '6px 11px', borderRadius: 10, background: 'var(--field)', color: 'var(--txt)' }}>{c} : {n}</span>
+            ))}
+          </div>
+          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Œuvres du domaine public / licence libre (archive.org), sans DRM. Les catalogues payants (Crunchyroll, Canal+ VOD) ne sont pas intégrés.</p>
+        </>
+      )}
 
       <p className="foot">
         Page publique — OMNIX<br />
