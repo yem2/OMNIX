@@ -193,6 +193,7 @@ export class MemoryStore {
       broadcasts: this.broadcasts.length,
       channels: this.channels.size,
       storage: 'memory',
+      storageError: _storageError,
     };
   }
   recentActivity(limit = 20) {
@@ -516,7 +517,7 @@ class PgStore {
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
     const tv = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
-    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n), storage: 'postgres' };
+    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n), storage: 'postgres', storageError: _storageError };
   }
   async recentActivity(limit = 20) {
     const { rows } = await this.pool.query(
@@ -602,6 +603,8 @@ import { randomUUID } from 'node:crypto';
 import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_REMOVE } from './channels-default.mjs';
 
 let _store;
+/** Dernière erreur de bascule mémoire (exposée dans /admin/stats pour diagnostic). */
+let _storageError = null;
 export async function getStore() {
   if (_store) return _store;
   if (process.env.DATABASE_URL) {
@@ -614,7 +617,7 @@ export async function getStore() {
       catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
       return _store;
     }
-    catch (e) { console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
+    catch (e) { _storageError = String(e?.message || e); console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
   }
   _store = new MemoryStore();
   console.log('[omnix] Stockage : mémoire (aucun DATABASE_URL défini)');
