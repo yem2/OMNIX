@@ -61,8 +61,8 @@ export default function Admin() {
       ]);
       setStats(s); setMetrics(m || null); setUsers(Array.isArray(u) ? u : []);
       setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []);
-      setChs(Array.isArray(tv) ? tv : []);
-      setChannels(Array.isArray(ch) ? ch : []); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
+      setChs((Array.isArray(tv) ? tv : []).slice().sort(sortCh));
+      setChannels((Array.isArray(ch) ? ch : []).slice().sort((a, b) => String(a.name || b.channel_name || '').localeCompare(String(b.name || b.channel_name || ''), 'fr', { sensitivity: 'base', numeric: true }))); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
       setVods(Array.isArray(vd) ? vd : []);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
@@ -684,7 +684,11 @@ function Toggle({ label, desc, on, onClick }: { label: string; desc?: string; on
 
 // --- Terminal CMD super-admin : console interactive avec l'agent OMNIX --------
 type CmdLine = { id: number; kind: 'in' | 'out' | 'err' | 'sys'; text: string; at: string };
-const CMD_TIPS = ['help', 'status', 'channels list canal', 'channels health', 'requests list pending', 'catalog sync', 'settings show', 'agent canal+ ?'];
+const sortCh = (a: Ch, b: Ch) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base', numeric: true });
+const CMD_TIPS = [
+  'combien de chaînes ?', 'liste les chaînes Info', 'trie les chaînes par ordre alphabétique',
+  'teste France 24', 'diffuse une annonce "Titre" "Message"', 'status', 'help',
+];
 function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   const [lines, setLines] = useState<CmdLine[]>([]);
   const [input, setInput] = useState('');
@@ -701,7 +705,7 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      push([{ kind: 'sys', text: 'OMNIX · Terminal CMD super-admin — tapez « help » pour la liste des commandes, ou écrivez directement à l\'agent.' }]);
+      push([{ kind: 'sys', text: 'OMNIX · Terminal CMD super-admin — agent en langage naturel. Tapez « help » pour les capacités, ou écrivez directement ce que vous voulez faire.' }]);
       try {
         const h = await api<any>(E.adminCmdHistory, { query: { limit: 20 } });
         if (!alive) return;
@@ -738,10 +742,13 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   return (
     <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-        <b style={{ fontSize: 14 }}>Terminal CMD</b>
+        <b style={{ fontSize: 14 }}>Terminal CMD — agent OMNIX</b>
         <span className="pill" style={{ height: 24, fontSize: 11 }}><span className="dot" style={{ background: busy ? '#b45309' : '#22c55e' }} /> {busy ? 'Exécution…' : 'Connecté'}</span>
         <span style={{ marginLeft: 'auto' }} />
         <button className="btn ghost" onClick={clear} style={{ padding: '6px 10px', fontSize: 12 }}>Effacer</button>
+      </div>
+      <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--mut)', background: 'var(--field)', borderBottom: '1px solid var(--line)' }}>
+        Écrivez en français normal : l’agent comprend et agit (chaînes, santé, annonces, réglages, VOD…). Ex. « combien de chaînes ? », « désactive TF1 », « trie les chaînes par ordre alphabétique ».
       </div>
       <div className="cmd-out" role="log" aria-live="polite" onClick={() => inpRef.current?.focus()}>
         {lines.map((l) => (
@@ -759,7 +766,7 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
       <div className="cmd-bar">
         <span className="cmd-p">admin@omnix:~$</span>
         <input ref={inpRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
-          placeholder="Commande, ou message pour l'agent…" spellCheck={false} autoComplete="off" aria-label="Commande" />
+          placeholder="Demandez en français, ou tapez une commande…" spellCheck={false} autoComplete="off" aria-label="Commande" />
         <button className="btn" disabled={busy || !input.trim()} onClick={() => run()}>Entrée ↵</button>
       </div>
     </section>

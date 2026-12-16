@@ -76,6 +76,7 @@ export const E = {
   adminChannelCatalogCheckAll: 'admin/channel-catalog/check-all',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
   adminCmd: 'admin/cmd', adminCmdHistory: 'admin/cmd/history', adminCmdInbox: 'admin/cmd/inbox',
+  aiAsk: 'ai/ask',
   // --- Chat au repos (chaînes personnelles) + demandes utilisateur ---
   tvRequests: 'tv/requests', tvMyChannels: 'tv/my-channels', tvMyChannelsCheck: 'tv/my-channels/check',
   // --- Musique (streaming légal archive.org : Musopen, Live Music Archive, LibriVox) ---

@@ -84,7 +84,10 @@ export default function Iptv() {
 
   const channels = tab === 'omnix' ? omnix ?? [] : tab === 'mes' ? myCh ?? [] : mine;
   const groups = useMemo(() => Array.from(new Set(channels.map((c) => c.group || 'Autres'))).sort(), [channels]);
-  const shown = useMemo(() => channels.filter((c) => (!group || c.group === group) && (!q || c.name.toLowerCase().includes(q.toLowerCase()))), [channels, group, q]);
+  const shown = useMemo(() => channels
+    .filter((c) => (!group || c.group === group) && (!q || c.name.toLowerCase().includes(q.toLowerCase())))
+    // Liste toujours classée par ordre alphabétique (chaînes OMNIX, mes chaînes, playlist).
+    .slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base', numeric: true })), [channels, group, q]);
   useEffect(() => { setGroup(''); setMax(PAGE); }, [tab]);
   // Renouvelle le jeton/URL du flux en continu (les fournisseurs IPTV signent l'URL
   // avec une courte durée de vie) : on ré-appelle tv/live/resolve et on échange la

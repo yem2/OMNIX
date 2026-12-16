@@ -14,6 +14,7 @@ import { MUSIC_CATEGORIES } from './music-default.mjs';
 import { listArchiveAudio, AudioError } from './archive-audio.mjs';
 import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
 import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
+import { runAgent, agentCapabilities, runPublicAgent } from './agent.mjs';
 
 /** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
 function ephSecondsOf(conversation) {
@@ -483,29 +484,31 @@ async function agentModelReply(text, context) {
 }
 async function cmdHelp() {
   return [
-    'Commandes disponibles :',
-    '  help                               cette aide',
-    '  status                             état de la plateforme (base, catalogues, santé TV)',
-    '  whoami                             votre identifiant et votre rôle',
-    '  channels list [filtre]             liste les chaînes TV (filtre = nom ou groupe)',
-    '  channels add "Nom" <url> [groupe]  ajoute une chaîne au catalogue live',
-    '  channels on|off <nom-ou-id>        active / désactive une chaîne',
-    '  channels rm <nom-ou-id>            supprime une chaîne',
-    '  channels health [nom-ou-id]        sonde un flux (ou tous) : working / broken',
+    'OMNIX · Terminal CMD — langage naturel + commandes classiques',
+    '',
+    'PARLEZ NORMALEMENT (l’agent exécute réellement les actions) :',
+    '  « combien de chaînes au catalogue ? »      « liste les chaînes Info »',
+    '  « ajoute la chaîne "Ma TV" https://exemple.com/live.m3u8 Sport »',
+    '  « active / désactive / supprime la chaîne TF1 »',
+    '  « teste France 24 »                       « vérifie toutes les chaînes »',
+    '  « trie les chaînes par ordre alphabétique »',
+    '  « diffuse une annonce "Titre" "Message" »',
+    '  « active les inscriptions » / « coupe la maintenance »',
+    '  « approuve la demande <id|nom> [url] »     « refuse la demande <id|nom> »',
+    '  « ajoute le film "Titre" archive:identifiant »   « liste la VOD »',
+    '  « montre les utilisateurs »                « état de la plateforme »',
+    '',
+    'COMMANDES CLASSIQUES (raccourcis) :',
+    '  help | status | whoami',
+    '  channels list [filtre] | channels add "Nom" <url> [groupe]',
+    '  channels on|off|rm <nom-ou-id> | channels health [nom-ou-id]',
+    '  channels sort                      reclasse les chaînes A→Z',
     '  catalog sync                       ajoute les chaînes par défaut absentes de la base',
-    '  requests list [pending|approved|rejected]   demandes de chaînes des utilisateurs',
-    '  requests approve <id> [url]        accepte une demande (crée la chaîne + l\'envoie à l\'utilisateur)',
-    '  requests reject <id>               refuse une demande',
-    '  broadcast "Titre" "Message"        diffuse une annonce à tous les clients',
-    '  settings show                      paramètres de la plateforme',
-    '  settings set <clé> <on|off>        maintenance | signupOpen | broadcastBanner',
-    '  vod list [catégorie]               catalogue VOD',
-    '  music list                         catalogue musique',
-    '  users list                         comptes clients',
-    '  agent <message>                    écrire à l\'agent OMNIX (réponse IA ou répondeur local)',
-    '  inbox [clear]                      messages laissés à l\'agent',
-    '  history                            commandes précédentes',
-    'Tout texte libre est envoyé à l\'agent.',
+    '  requests list [pending|approved|rejected] | requests approve <id> [url] | requests reject <id>',
+    '  broadcast "Titre" "Message" | settings show | settings set <clé> <on|off>',
+    '  vod list [catégorie] | music list | users list',
+    '  agent <message>                    passer par l’agent (langage naturel)',
+    '  inbox [clear] | history',
   ].join('\n');
 }
 async function runAdminCmd(store, ctx, line) {
@@ -540,6 +543,10 @@ async function runAdminCmd(store, ctx, line) {
   }
   if (cmd === 'channels' || cmd === 'chaine' || cmd === 'chaînes' || cmd === 'tv') {
     const sub = (rest[0] || 'list').toLowerCase();
+    if (sub === 'sort' || sub === 'trie' || sub === 'trier' || sub === 'alpha' || sub === 'alphabetique') {
+      const n = typeof store.sortChannelsAlphabetically === 'function' ? await store.sortChannelsAlphabetically() : (await store.listChannels({ includeInactive: true })).length;
+      return { ok: true, output: `✓ ${n} chaîne(s) classée(s) par ordre alphabétique (A→Z).` };
+    }
     if (sub === 'list' || sub === 'ls' || sub === 'search') {
       const f = rest.slice(1).join(' ');
       const all = await store.listChannels({ includeInactive: true });
@@ -683,13 +690,34 @@ async function runAdminCmd(store, ctx, line) {
     docs.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
     return { ok: true, output: docs.length ? docs.slice(-30).map((d) => `${d.at || ''}  Vous : ${d.message}\n${d.reply ? '         Agent : ' + String(d.reply).split('\n').join('\n                 ') : ''}`).join('\n') : 'Aucun message à l\'agent.' };
   }
-  // « agent <message> » ou texte libre → boîte aux lettres de l'agent
+  // « agent <message> » ou texte libre en langage naturel → moteur d'agent (outils réels)
   const message = (cmd === 'agent' ? rest.join(' ') : raw).trim();
+  const handled = await runAgentSafe(store, ctx, message);
+  if (handled) return handled;
+  // Aucune intention reconnue : boîte aux lettres + modèle externe si configuré.
   let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
   const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
-  const reply = (await agentModelReply(message, context)) || agentLocalReply(message);
+  const reply = (await agentModelReply(enhancePrompt(message), context)) || agentLocalReply(message);
   await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply, at: new Date().toISOString(), uid: ctx.uid || null });
   return { ok: true, output: reply };
+}
+
+/** Prompt modèle enrichi : l'agent doit pouvoir proposer des actions réelles. */
+function enhancePrompt(message) {
+  return message + '\n\n(Contexte : tu es dans le terminal super-admin OMNIX ; tu peux répondre, et indiquer une commande concrète quand une action est utile.)';
+}
+
+/** Appelle le moteur d'agent en lui fournissant les aides du routeur. */
+async function runAgentSafe(store, ctx, message) {
+  try {
+    return await runAgent(store, ctx, message, {
+      cleanChannelInput, assertPublicHost, cleanVodInput, normName,
+      DEFAULT_CHANNELS, VOD_CATEGORIES,
+    });
+  } catch (e) {
+    if (e instanceof ApiError) return { ok: false, output: e.message };
+    return { ok: false, output: 'Erreur de l’agent : ' + (e?.message || String(e)) };
+  }
 }
 
 async function adminRoute(method, path, ctx) {
@@ -993,6 +1021,15 @@ export async function routeApi(method, path, ctx) {
       catch (e) { out.check = { archiveId: check, playable: false, error: e?.message || String(e) }; }
     }
     return out;
+  }
+  // Assistant public OMNIX AI (/ai) : questions en langage naturel, lecture seule
+  // sur le catalogue réel (chaînes TV, VOD, musique) — aucune action d'admin.
+  if ((path === '/omnix/ai/ask' || path === '/api/ai/ask') && method === 'POST') {
+    const b = await json(ctx).catch(() => ({}));
+    const msg = String(b.message ?? b.q ?? b.text ?? '').slice(0, 1200);
+    const store = await getStore();
+    const r = await runPublicAgent(store, msg);
+    return r ? { ok: r.ok !== false, reply: r.output } : { ok: true, reply: null };
   }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);

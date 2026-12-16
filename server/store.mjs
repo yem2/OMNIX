@@ -8,6 +8,11 @@
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
+/** Tri alphabétique des chaînes (insensible aux accents/majuscules, nombres naturels). */
+function cmpChannelName(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base', numeric: true });
+}
+
 function ymd(d) { const x = new Date(d); return `${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 
 // --- Santé des chaînes (catalogue « versions ») : sonde une URL de flux ---
@@ -206,7 +211,8 @@ export class MemoryStore {
     // Catalogue public = chaînes globales ; avec `ownerId` on ajoute les chaînes personnelles de cet utilisateur.
     arr = ownerId ? arr.filter((c) => !c.ownerId || c.ownerId === ownerId) : arr.filter((c) => !c.ownerId);
     if (group) arr = arr.filter((c) => (c.group || 'Autres') === group);
-    arr.sort((a, b) => (a.sort - b.sort) || String(a.name).localeCompare(String(b.name)));
+    // Liste TOUJOURS classée par ordre alphabétique (les noms affichés côté clients/admin).
+    arr.sort((a, b) => cmpChannelName(a.name, b.name));
     return arr.map((c) => ({ ...c }));
   }
   getChannel(id) { const c = this.channels.get(id); return c ? { ...c } : null; }
@@ -391,7 +397,7 @@ export class MemoryStore {
   setSettings(patch) { this.settings = { ...this.settings, ...(patch || {}) }; return this.settings; }
 
   // --- Catalogue "versions" (originale / française) — table `channels` ---
-  listChannelCatalog() { return [...this.channelCatalog.values()]; }
+  listChannelCatalog() { return [...this.channelCatalog.values()].sort((a, b) => cmpChannelName(a.name, b.name)); }
   /** Parité admin → utilisateurs : une entrée du catalogue « versions » doit aussi
    *  exister comme chaîne TV live (table `tv_channels`) pour être visible côté users. */
   _mirrorCatalogToChannels(c) {
@@ -418,6 +424,12 @@ export class MemoryStore {
     let n = 0;
     for (const c of this.channelCatalog.values()) n += this._mirrorCatalogToChannels(c);
     return n;
+  }
+  /** Réécrit le champ `sort` selon l'ordre alphabétique (1..N). */
+  sortChannelsAlphabetically() {
+    const arr = [...this.channels.values()].sort((a, b) => cmpChannelName(a.name, b.name));
+    arr.forEach((c, i) => { c.sort = i + 1; c.updatedAt = new Date().toISOString(); });
+    return arr.length;
   }
   createChannelCatalog({ name, category, originalUrl, frenchUrl }) {
     const id = randomUUID();
@@ -505,6 +517,7 @@ export class MemoryStore {
       const k = c.playUrl; if (seen.has(k)) continue;
       seen.add(k); out.push({ ...c });
     }
+    out.sort((a, b) => cmpChannelName(a.name, b.name));
     return out;
   }
 
@@ -843,8 +856,8 @@ class PgStore {
     else conds.push('owner_id IS NULL');
     if (group) { params.push(group); conds.push(`COALESCE(NULLIF(grp,''),'Autres')=$${params.length}`); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
-    const { rows } = await this.pool.query(`SELECT * FROM tv_channels ${where} ORDER BY sort ASC, name ASC`, params);
-    return rows.map((r) => PgStore.pgChannel(r));
+    const { rows } = await this.pool.query(`SELECT * FROM tv_channels ${where}`, params);
+    return rows.map((r) => PgStore.pgChannel(r)).sort((a, b) => cmpChannelName(a.name, b.name));
   }
   async getChannel(id) {
     const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE id=$1', [id]);
@@ -1091,7 +1104,7 @@ class PgStore {
   }
 
   // --- Catalogue "versions" (originale / française) — table `channels` ---
-  async listChannelCatalog() { const { rows } = await this.pool.query('SELECT * FROM channels ORDER BY created_at DESC'); return rows; }
+  async listChannelCatalog() { const { rows } = await this.pool.query('SELECT * FROM channels'); return rows.sort((a, b) => cmpChannelName(a.name || a.channel_name, b.name || b.channel_name)); }
   /** Parité admin → utilisateurs : une entrée du catalogue « versions » est aussi
    *  publiée dans `tv_channels` (chaîne TV live visible côté users). Idempotent par URL. */
   async mirrorCatalogToChannels(c) {
@@ -1116,6 +1129,15 @@ class PgStore {
     let n = 0;
     for (const c of rows) n += await this.mirrorCatalogToChannels(c);
     return n;
+  }
+  /** Réécrit le champ `sort` de toutes les chaînes selon l'ordre alphabétique. */
+  async sortChannelsAlphabetically() {
+    const r = await this.pool.query(
+      `UPDATE tv_channels t SET sort = s.rn, updated_at = now()
+       FROM (SELECT id, row_number() OVER (ORDER BY lower(name) ASC) AS rn FROM tv_channels) s
+       WHERE t.id = s.id`
+    );
+    return r.rowCount || 0;
   }
   async createChannelCatalog(b) {
     const id = randomUUID();
@@ -1184,7 +1206,7 @@ class PgStore {
        ORDER BY c.play_url, (c.owner_id IS NULL)`,
       [uid]
     );
-    return rows.map((r) => this.pgChannel(r));
+    return rows.map((r) => this.pgChannel(r)).sort((a, b) => cmpChannelName(a.name, b.name));
   }
   async createChannelRequest({ channelName, requestedUrl, note, language, requesterId }) {
     const id = randomUUID();

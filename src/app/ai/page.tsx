@@ -2,14 +2,16 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/Icons';
 import { BRAND } from '@/lib/brand';
+import { api } from '@/lib/api';
+import { E } from '@/lib/endpoints';
 
 type Msg = { id: number; from: 'user' | 'ai'; text: string };
 
 const SUGGESTIONS = [
-  'Qui es-tu ?',
+  'Quelles chaînes sont disponibles ?',
+  'Quels films y a-t-il en VOD ?',
   'Comment publier une vidéo ?',
   'Comment passer un appel ?',
-  'Regarder la TV en direct',
   'Aide',
 ];
 
@@ -46,7 +48,7 @@ function reply(input: string): string {
 
 export default function OmnixAI() {
   const [msgs, setMsgs] = useState<Msg[]>([
-    { id: 0, from: 'ai', text: `Bonjour 👋 Je suis ${BRAND.short} AI, ton assistant sur ${BRAND.name}. Comment puis-je t’aider aujourd’hui ?` },
+    { id: 0, from: 'ai', text: `Bonjour 👋 Je suis ${BRAND.short} AI, ton assistant sur ${BRAND.name}. Je connais le catalogue réel (chaînes TV, VOD, musique) : demande-moi par exemple « quelles chaînes sont disponibles ? » ou « quels films en VOD ? ».` },
   ]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -54,15 +56,25 @@ export default function OmnixAI() {
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
 
+  const ask = async (v: string): Promise<string> => {
+    // L'agent public d'OMNIX (serveur) interroge le catalogue réel quand la
+    // question le permet ; sinon repli sur le guide local instantané.
+    try {
+      const r = await api<any>(E.aiAsk, { method: 'POST', body: { message: v } });
+      if (r && r.reply) return String(r.reply);
+    } catch { /* mode hors-ligne / API indisponible : guide local */ }
+    return reply(v);
+  };
+
   const send = (value: string) => {
     const v = value.trim(); if (!v || busy) return;
     const uid = Date.now();
     setMsgs((m) => [...m, { id: uid, from: 'user', text: v }]);
     setText(''); setBusy(true);
-    setTimeout(() => {
-      setMsgs((m) => [...m, { id: uid + 1, from: 'ai', text: reply(v) }]);
+    ask(v).then((ans) => {
+      setMsgs((m) => [...m, { id: uid + 1, from: 'ai', text: ans }]);
       setBusy(false);
-    }, 500);
+    });
   };
 
   return (
