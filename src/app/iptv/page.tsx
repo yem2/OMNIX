@@ -26,6 +26,7 @@ export default function Iptv() {
   const [now, setNow] = useState<{ name: string; src: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [qual, setQual] = useState('auto');
   const playerRef = useRef<PlayerHandle>(null);
+  const [showReq, setShowReq] = useState(false); const [reqName, setReqName] = useState(''); const [reqUrl, setReqUrl] = useState(''); const [reqNote, setReqNote] = useState(''); const [reqLang, setReqLang] = useState('original'); const [reqSent, setReqSent] = useState(false); const [reqErr, setReqErr] = useState('');
 
   useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
   useEffect(() => {
@@ -81,9 +82,31 @@ export default function Iptv() {
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   if (!user) return null;
+  const sendReq = async () => {
+    setReqErr('');
+    try { await api(E.adminChannelRequests, { method: 'POST', body: { channelName: reqName, requestedUrl: reqUrl || null, note: reqNote || null, language: reqLang } }); setReqSent(true); setReqName(''); setReqUrl(''); setReqNote(''); }
+    catch (e: any) { setReqErr(e.message); }
+  };
   return (
     <>
       <h1>TV en direct</h1>
+      <button className="btn ghost" style={{ marginBottom: 12 }} onClick={() => { setShowReq((v) => !v); setReqSent(false); }}><Icon n="plus" size={18} /> Demander une chaîne</button>
+      {showReq && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <h2>Demander l’ajout d’une chaîne</h2>
+          <input placeholder="Nom de la chaîne" value={reqName} onChange={(e) => setReqName(e.target.value)} />
+          <input placeholder="URL du flux (optionnel)" value={reqUrl} onChange={(e) => setReqUrl(e.target.value)} />
+          <select value={reqLang} onChange={(e) => setReqLang(e.target.value)}>
+            <option value="original">Version originale</option>
+            <option value="french">Version française</option>
+            <option value="both">Les deux</option>
+          </select>
+          <input placeholder="Précisions (optionnel)" value={reqNote} onChange={(e) => setReqNote(e.target.value)} />
+          <button className="btn" disabled={!reqName.trim()} onClick={sendReq}>{reqSent ? 'Demande envoyée ✓' : 'Envoyer la demande'}</button>
+          {reqErr && <p className="err">{reqErr}</p>}
+          {reqSent && <p className="muted">Merci, votre demande a été transmise au Super Admin.</p>}
+        </div>
+      )}
       {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
       <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="tabs" style={{ marginBottom: 12 }}>

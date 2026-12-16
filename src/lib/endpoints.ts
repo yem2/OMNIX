@@ -59,5 +59,6 @@ export const E = {
   notifRead: (id: string) => `notifications/${id}/read`,
   // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
   adminStats: 'admin/stats', adminUsers: 'admin/users', adminActivity: 'admin/activity', adminMetrics: 'admin/metrics',
+  adminChannels: 'admin/channels', adminChannelRequests: 'admin/channel-requests',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };

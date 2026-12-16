@@ -15,6 +15,8 @@ class MemoryStore {
     this.users = new Map();
     this.convs = new Map();
     this.broadcasts = [];
+    this.channels = new Map();
+    this.channelRequests = new Map();
     this.settings = { maintenance: false, signupOpen: true, broadcastBanner: true };
   }
   upsertUser(u) {
@@ -150,6 +152,35 @@ class MemoryStore {
   }
   getSettings() { return this.settings; }
   setSettings(patch) { this.settings = { ...this.settings, ...(patch || {}) }; return this.settings; }
+
+  // --- Chaînes (catalogue + versions originale / française) ---
+  listChannels() { return [...this.channels.values()]; }
+  createChannel({ name, category, originalUrl, frenchUrl }) {
+    const id = randomUUID();
+    this.channels.set(id, { id, name: name || '', category: category || null, original_url: originalUrl || null, french_url: frenchUrl || null, has_original: !!originalUrl, has_french: !!frenchUrl, status: 'active', created_at: new Date().toISOString() });
+    return id;
+  }
+  updateChannel(id, patch) {
+    const c = this.channels.get(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    if (patch.name !== undefined) c.name = patch.name;
+    if (patch.category !== undefined) c.category = patch.category;
+    if (patch.originalUrl !== undefined) { c.original_url = patch.originalUrl || null; c.has_original = !!patch.originalUrl; }
+    if (patch.frenchUrl !== undefined) { c.french_url = patch.frenchUrl || null; c.has_french = !!patch.frenchUrl; }
+    return c;
+  }
+  deleteChannel(id) { this.channels.delete(id); return { ok: true }; }
+
+  // --- Demandes de chaînes ---
+  listChannelRequests() { return [...this.channelRequests.values()]; }
+  createChannelRequest({ channelName, requestedUrl, note, language, requesterId }) {
+    const id = randomUUID();
+    this.channelRequests.set(id, { id, channel_name: channelName || '', requested_url: requestedUrl || null, note: note || null, language: language || 'original', requester_id: requesterId || null, status: 'pending', created_at: new Date().toISOString() });
+    return id;
+  }
+  setChannelRequestStatus(id, status) {
+    const r = this.channelRequests.get(id); if (!r) throw new ApiError(404, 'Demande introuvable');
+    r.status = status; return r;
+  }
 }
 
 class PgStore {
@@ -171,6 +202,8 @@ class PgStore {
       CREATE TABLE IF NOT EXISTS conversation_participants (conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, user_id TEXT, pinned BOOLEAN DEFAULT false, archived BOOLEAN DEFAULT false, left BOOLEAN DEFAULT false, last_read_at TIMESTAMPTZ, PRIMARY KEY(conversation_id, user_id));
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, sender_id TEXT, content TEXT, attachment_url TEXT, attachment_mime TEXT, reply_to_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), deleted BOOLEAN DEFAULT false);
       CREATE TABLE IF NOT EXISTS broadcasts (id TEXT PRIMARY KEY, title TEXT, body TEXT, author_id TEXT, created_at TIMESTAMPTZ DEFAULT now());
+      CREATE TABLE IF NOT EXISTS channels (id TEXT PRIMARY KEY, name TEXT, category TEXT, original_url TEXT, french_url TEXT, has_original BOOLEAN DEFAULT false, has_french BOOLEAN DEFAULT false, status TEXT DEFAULT 'active', created_at TIMESTAMPTZ DEFAULT now());
+      CREATE TABLE IF NOT EXISTS channel_requests (id TEXT PRIMARY KEY, channel_name TEXT, requested_url TEXT, note TEXT, language TEXT DEFAULT 'original', requester_id TEXT, status TEXT DEFAULT 'pending', created_at TIMESTAMPTZ DEFAULT now());
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB);
       CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, created_at);
     `);
@@ -311,6 +344,43 @@ class PgStore {
     const next = { ...cur, ...(patch || {}) };
     await this.pool.query("INSERT INTO settings (key, value) VALUES ('platform', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(next)]);
     return next;
+  }
+
+  // --- Chaînes (catalogue + versions originale / française) ---
+  async listChannels() { const { rows } = await this.pool.query('SELECT * FROM channels ORDER BY created_at DESC'); return rows; }
+  async createChannel(b) {
+    const id = randomUUID();
+    await this.pool.query('INSERT INTO channels (id,name,category,original_url,french_url,has_original,has_french) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [id, b.name || null, b.category || null, b.originalUrl || null, b.frenchUrl || null, !!b.originalUrl, !!b.frenchUrl]);
+    return id;
+  }
+  async updateChannel(id, patch) {
+    const sets = []; const vals = []; let i = 1;
+    const add = (col, val) => { sets.push(`${col}=$${i}`); vals.push(val); i++; };
+    if (patch.name !== undefined) add('name', patch.name);
+    if (patch.category !== undefined) add('category', patch.category);
+    if (patch.originalUrl !== undefined) { add('original_url', patch.originalUrl || null); add('has_original', !!patch.originalUrl); }
+    if (patch.frenchUrl !== undefined) { add('french_url', patch.frenchUrl || null); add('has_french', !!patch.frenchUrl); }
+    if (!sets.length) { const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]); return rows[0]; }
+    vals.push(id);
+    await this.pool.query(`UPDATE channels SET ${sets.join(',')} WHERE id=$${i}`, vals);
+    const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]);
+    return rows[0];
+  }
+  async deleteChannel(id) { await this.pool.query('DELETE FROM channels WHERE id=$1', [id]); return { ok: true }; }
+
+  // --- Demandes de chaînes ---
+  async listChannelRequests() { const { rows } = await this.pool.query('SELECT * FROM channel_requests ORDER BY created_at DESC'); return rows; }
+  async createChannelRequest({ channelName, requestedUrl, note, language, requesterId }) {
+    const id = randomUUID();
+    await this.pool.query('INSERT INTO channel_requests (id,channel_name,requested_url,note,language,requester_id,status) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [id, channelName || null, requestedUrl || null, note || null, language || 'original', requesterId || null, 'pending']);
+    return id;
+  }
+  async setChannelRequestStatus(id, status) {
+    await this.pool.query('UPDATE channel_requests SET status=$2 WHERE id=$1', [id, status]);
+    const { rows } = await this.pool.query('SELECT * FROM channel_requests WHERE id=$1', [id]);
+    return rows[0];
   }
 }
 
