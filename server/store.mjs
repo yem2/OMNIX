@@ -225,7 +225,7 @@ export class MemoryStore {
     return added;
   }
   /** Applique une fois par version les corrections d'URL du catalogue (remplacements + retraits). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD) {
     if ((Number(this.settings.catalogVersion) || 0) >= version) return 0;
     const map = new Map(fixes.map((f) => [f.from, f.to]));
     const kill = new Set(remove);
@@ -234,6 +234,17 @@ export class MemoryStore {
       if (kill.has(c.playUrl)) { this.channels.delete(id); n++; continue; }
       const to = map.get(c.playUrl);
       if (to && [...this.channels.values()].every((o) => o.id === id || o.playUrl !== to)) { c.playUrl = to; c.updatedAt = new Date().toISOString(); n++; }
+    }
+    // Ajout des chaînes manquantes (idempotent : ignorées si l'URL existe déjà).
+    for (const a of (adds || [])) {
+      if (!a || !a.playUrl) continue;
+      if ([...this.channels.values()].some((o) => o.playUrl === a.playUrl)) continue;
+      const now = new Date().toISOString();
+      const id = randomUUID();
+      this.channels.set(id, { id, name: a.name, group: a.group || 'Autres', logo: a.logo || null, playUrl: a.playUrl,
+        active: a.active !== false, sort: Number(a.sort) || 0, health: 'unknown', lastError: null, checkedAt: null,
+        createdAt: now, updatedAt: now });
+      n++;
     }
     this.settings = { ...this.settings, catalogVersion: version };
     return n;
@@ -578,7 +589,7 @@ class PgStore {
     }
   }
   /** Applique une fois par version les corrections d'URL du catalogue (transaction + verrou). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD) {
     const cur = await this.pool.query("SELECT value FROM settings WHERE key='catalog_version'");
     if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
     const client = await this.pool.connect();
@@ -597,6 +608,16 @@ class PgStore {
       for (const u of remove) {
         const r = await client.query('DELETE FROM tv_channels WHERE play_url=$1', [u]);
         n += r.rowCount || 0;
+      }
+      for (const a of (adds || [])) {
+        if (!a || !a.playUrl) continue;
+        const ex = await client.query('SELECT 1 FROM tv_channels WHERE play_url=$1 LIMIT 1', [a.playUrl]);
+        if (ex.rows.length) continue;
+        await client.query(
+          "INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort, health) VALUES ($1,$2,$3,$4,$5,$6,$7,'unknown')",
+          [randomUUID(), a.name, a.group || 'Autres', a.logo || null, a.playUrl, a.active !== false, Number(a.sort) || 0]
+        );
+        n++;
       }
       await client.query(
         "INSERT INTO settings (key, value) VALUES ('catalog_version', $1) ON CONFLICT (key) DO UPDATE SET value=$1",
@@ -721,7 +742,7 @@ class PgStore {
 }
 
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_REMOVE } from './channels-default.mjs';
+import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE } from './channels-default.mjs';
 
 let _store;
 /** Dernière erreur de bascule mémoire (exposée dans /admin/stats pour diagnostic). */

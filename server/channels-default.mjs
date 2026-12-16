@@ -20,19 +20,27 @@ export const DEFAULT_CHANNELS = [
   { name: 'DW Русский', group: 'Info', playUrl: 'https://dwamdstream110.akamaized.net/hls/live/2017971/dwstream110/index.m3u8', logo: null, sort: 13 },
   // --- Autres ---
   { name: 'Africa 24 English', group: 'Info', playUrl: 'https://edge20.vedge.infomaniak.com/livecast/ik:africa24english/manifest.m3u8', logo: null, sort: 14 },
+  // --- Groupe Canal+ (chaînes gratuites de la TNT, flux en clair) ---
+  { name: 'CNews', group: 'Info', playUrl: 'https://n-5-2.eu.cdn-redge.media/livehls/oeu/mt/live/cnews/live.livx/playlist.m3u8', logo: null, sort: 15 },
+  { name: 'CStar', group: 'Divertissement', playUrl: 'https://n-5-2.eu.cdn-redge.media/livehls/oeu/mt/live/cstar/live.livx/playlist.m3u8', logo: null, sort: 16 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 export const CATALOG_URL_FIXES = [
   // France 24 : l'ancien master static.france24.com renvoyait vers un hôte Akamai mort.
   { from: 'https://static.france24.com/live/F24_FR_LO_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_2300.m3u8' },
   { from: 'https://static.france24.com/live/F24_EN_LO_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_2300.m3u8' },
   { from: 'https://static.france24.com/live/F24_AR_HI_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037222/F24_AR_HI_HLS/master_2300.m3u8' },
   { from: 'https://static.france24.com/live/F24_ES_HI_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037220/F24_ES_HI_HLS/master_2300.m3u8' },
+];
+// Chaînes à ajouter aux bases déjà semées (ids aléatoires, idempotent par playUrl).
+export const CATALOG_URL_ADD = [
+  { name: 'CNews', group: 'Info', playUrl: 'https://n-5-2.eu.cdn-redge.media/livehls/oeu/mt/live/cnews/live.livx/playlist.m3u8', logo: null, sort: 15 },
+  { name: 'CStar', group: 'Divertissement', playUrl: 'https://n-5-2.eu.cdn-redge.media/livehls/oeu/mt/live/cstar/live.livx/playlist.m3u8', logo: null, sort: 16 },
 ];
 // Flux morts à retirer des bases déjà semées.
 export const CATALOG_URL_REMOVE = [
