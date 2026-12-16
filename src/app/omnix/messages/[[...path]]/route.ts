@@ -13,6 +13,7 @@ async function handle(req: NextRequest) {
     name: h.get('x-user-name') || undefined,
     avatar: h.get('x-user-avatar') || undefined,
     contentType: h.get('content-type') || '',
+    query: Object.fromEntries(req.nextUrl.searchParams.entries()),
     async text() { return await req.text(); },
     async raw() { return Buffer.from(await req.arrayBuffer()); },
   };

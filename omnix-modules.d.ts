@@ -6,6 +6,7 @@ declare module '@root/server/router.mjs' {
     name?: string;
     avatar?: string;
     contentType?: string;
+    query?: Record<string, string>;
     text(): Promise<string>;
     raw(): Promise<Buffer>;
   }

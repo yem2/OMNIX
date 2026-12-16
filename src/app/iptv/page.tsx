@@ -30,7 +30,9 @@ export default function Iptv() {
   useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
   useEffect(() => {
     if (!user) return;
-    api<any>(E.tvChannels).then((r) => setOmnix(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres' })))).catch(() => setOmnix([]));
+    api<any>(E.tvChannels)
+      .then((r) => setOmnix(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres' }))))
+      .catch((e: any) => { setOmnix([]); setErr('Chaînes indisponibles : ' + (e?.message || 'erreur')); });
   }, [user]);
 
   const channels = tab === 'omnix' ? omnix ?? [] : mine;
@@ -75,7 +77,10 @@ export default function Iptv() {
     if (tab === 'omnix') {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: c.url, quality: qualityFor(attempt) } });
-        setNow({ name: c.name, src: (r?.url || c.url) + bust, ch: c });
+        const src = r?.url || c.url;
+        // Flux en http:// : on privilégie le relais signé fourni par le backend (/stream?u&e&s).
+        const pick = /^http:\/\//i.test(src) && r?.relay ? r.relay : src;
+        setNow({ name: c.name, src: pick + bust, ch: c });
       } catch (e: any) { if (attempt > 0) throw e; setErr(e.message); }
     } else setNow({ name: c.name, src: c.url + bust, ch: c });
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });

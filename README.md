@@ -16,7 +16,9 @@ Déploiement : pousser sur GitHub, importer le dépôt dans Vercel, renseigner c
 
 ## TV en direct
 
-Chaînes de l'API (`tv/live/channels` + `tv/live/resolve`) et playlists M3U/M3U8 importées. Lecture HLS calée sur le bord du direct (badge « EN DIRECT », bouton « Revenir au direct », reprise automatique après coupure). Si le navigateur bloque un flux (http ou CORS), le lecteur bascule sur un relais serveur signé (`/stream`) qui refuse les adresses privées.
+Les chaînes sont désormais servies **nativement par OMNIX** (`/omnix/tv/*`, stockage Postgres via `DATABASE_URL` ou mémoire en démo) et se gèrent depuis `/admin` (section « Chaînes TV en direct ») : ajout unitaire (nom, groupe, logo, URL du flux) ou import d'une playlist M3U/M3U8 (texte ou fichier, doublons ignorés), activation/désactivation, suppression. Endpoints : `GET /omnix/tv/live/channels?group=…` → `{ items: [{ id, name, group, logo, playUrl }] }`, `POST /omnix/tv/live/resolve { playUrl, quality }` → `{ url, quality, id, name }` ; côté admin : `GET|POST|DELETE /omnix/admin/channels`, `POST /omnix/admin/channels/bulk`, `PATCH|DELETE /omnix/admin/channels/:id`.
+
+Playlists M3U/M3U8 importées côté lecteur aussi. Lecture HLS calée sur le bord du direct (badge « EN DIRECT », bouton « Revenir au direct », reprise automatique après coupure). Si le navigateur bloque un flux (http ou CORS), le lecteur bascule sur un relais serveur signé (`/stream`) qui refuse les adresses privées.
 
 ## Super Admin & messagerie auto-hébergées (OMNIX)
 

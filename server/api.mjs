@@ -35,7 +35,9 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname.replace(/\/+$/, '');
   const method = req.method.toUpperCase();
+  const query = Object.fromEntries(url.searchParams.entries());
   const ctx = {
+    query,
     uid: req.headers['x-user-id'],
     name: req.headers['x-user-name'],
     avatar: req.headers['x-user-avatar'],

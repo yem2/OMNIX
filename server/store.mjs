@@ -13,6 +13,7 @@ class MemoryStore {
     this.users = new Map();
     this.convs = new Map();
     this.broadcasts = [];
+    this.channels = new Map();
     this.settings = { maintenance: false, signupOpen: true, broadcastBanner: true };
   }
   upsertUser(u) {
@@ -116,11 +117,55 @@ class MemoryStore {
       conversations: [...this.convs.values()].filter((c) => c.participants.has(u.id)).length,
     }));
   }
+  // --- Chaînes TV (backend OMNIX) ------------------------------------------
+  listChannels({ group, includeInactive = false } = {}) {
+    let arr = [...this.channels.values()];
+    if (!includeInactive) arr = arr.filter((c) => c.active !== false);
+    if (group) arr = arr.filter((c) => (c.group || 'Autres') === group);
+    arr.sort((a, b) => (a.sort - b.sort) || String(a.name).localeCompare(String(b.name)));
+    return arr.map((c) => ({ ...c }));
+  }
+  getChannel(id) { const c = this.channels.get(id); return c ? { ...c } : null; }
+  findChannelByUrl(playUrl) {
+    for (const c of this.channels.values()) if (c.playUrl === playUrl) return { ...c };
+    return null;
+  }
+  createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0 }) {
+    const id = randomUUID(); const now = new Date().toISOString();
+    const c = {
+      id, name, group: group || 'Autres', logo: logo || null, playUrl,
+      active: active !== false, sort: Number(sort) || 0, createdAt: now, updatedAt: now,
+    };
+    this.channels.set(id, c);
+    return { ...c };
+  }
+  bulkCreateChannels(list = []) {
+    const seen = new Set([...this.channels.values()].map((c) => c.playUrl));
+    let added = 0;
+    for (const it of list) {
+      if (!it || !it.playUrl || seen.has(it.playUrl)) continue;
+      seen.add(it.playUrl);
+      this.createChannel(it);
+      added++;
+    }
+    return added;
+  }
+  updateChannel(id, patch = {}) {
+    const c = this.channels.get(id); if (!c) return null;
+    for (const k of ['name', 'group', 'logo', 'playUrl', 'active', 'sort']) if (patch[k] !== undefined) c[k] = patch[k];
+    if (patch.group === '' || (patch.group === undefined && c.group === '')) c.group = 'Autres';
+    c.updatedAt = new Date().toISOString();
+    return { ...c };
+  }
+  deleteChannel(id) { return this.channels.delete(id); }
+  clearChannels() { const n = this.channels.size; this.channels.clear(); return n; }
+
   stats() {
     return {
       users: this.users.size, conversations: this.convs.size,
       messages: [...this.convs.values()].reduce((a, c) => a + c.messages.length, 0),
       broadcasts: this.broadcasts.length,
+      channels: this.channels.size,
     };
   }
   listBroadcasts() { return [...this.broadcasts].reverse(); }
@@ -153,7 +198,9 @@ class PgStore {
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, sender_id TEXT, content TEXT, attachment_url TEXT, attachment_mime TEXT, reply_to_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), deleted BOOLEAN DEFAULT false);
       CREATE TABLE IF NOT EXISTS broadcasts (id TEXT PRIMARY KEY, title TEXT, body TEXT, author_id TEXT, created_at TIMESTAMPTZ DEFAULT now());
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB);
+      CREATE TABLE IF NOT EXISTS tv_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, grp TEXT, logo TEXT, play_url TEXT NOT NULL, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
       CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, created_at);
+      CREATE INDEX IF NOT EXISTS tv_channels_group_idx ON tv_channels(grp);
     `);
   }
   async upsertUser(u) {
@@ -245,12 +292,83 @@ class PgStore {
     );
     return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0 }));
   }
+  // --- Chaînes TV (backend OMNIX) ------------------------------------------
+  static pgChannel(r) {
+    return {
+      id: r.id, name: r.name, group: r.grp || 'Autres', logo: r.logo || null, playUrl: r.play_url,
+      active: r.active !== false, sort: Number(r.sort) || 0,
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+      updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+    };
+  }
+  async listChannels({ group, includeInactive = false } = {}) {
+    const conds = []; const params = [];
+    if (!includeInactive) conds.push('active=true');
+    if (group) { params.push(group); conds.push(`COALESCE(NULLIF(grp,''),'Autres')=$${params.length}`); }
+    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const { rows } = await this.pool.query(`SELECT * FROM tv_channels ${where} ORDER BY sort ASC, name ASC`, params);
+    return rows.map((r) => PgStore.pgChannel(r));
+  }
+  async getChannel(id) {
+    const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE id=$1', [id]);
+    return rows[0] ? PgStore.pgChannel(rows[0]) : null;
+  }
+  async findChannelByUrl(playUrl) {
+    const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE play_url=$1 LIMIT 1', [playUrl]);
+    return rows[0] ? PgStore.pgChannel(rows[0]) : null;
+  }
+  async createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0 }) {
+    const id = randomUUID();
+    await this.pool.query(
+      'INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [id, name, group || 'Autres', logo || null, playUrl, active !== false, Number(sort) || 0]
+    );
+    return await this.getChannel(id);
+  }
+  async bulkCreateChannels(list = []) {
+    const { rows } = await this.pool.query('SELECT play_url FROM tv_channels');
+    const seen = new Set(rows.map((r) => r.play_url));
+    let added = 0;
+    for (const it of list) {
+      if (!it || !it.playUrl || seen.has(it.playUrl)) continue;
+      seen.add(it.playUrl);
+      await this.createChannel(it);
+      added++;
+    }
+    return added;
+  }
+  async updateChannel(id, patch = {}) {
+    const cur = await this.getChannel(id); if (!cur) return null;
+    const next = {
+      name: patch.name !== undefined ? patch.name : cur.name,
+      group: patch.group !== undefined ? (patch.group || 'Autres') : cur.group,
+      logo: patch.logo !== undefined ? patch.logo : cur.logo,
+      playUrl: patch.playUrl !== undefined ? patch.playUrl : cur.playUrl,
+      active: patch.active !== undefined ? patch.active : cur.active,
+      sort: patch.sort !== undefined ? patch.sort : cur.sort,
+    };
+    await this.pool.query(
+      'UPDATE tv_channels SET name=$2, grp=$3, logo=$4, play_url=$5, active=$6, sort=$7, updated_at=now() WHERE id=$1',
+      [id, next.name, next.group, next.logo, next.playUrl, next.active, next.sort]
+    );
+    return await this.getChannel(id);
+  }
+  async deleteChannel(id) {
+    const r = await this.pool.query('DELETE FROM tv_channels WHERE id=$1', [id]);
+    return (r.rowCount || 0) > 0;
+  }
+  async clearChannels() {
+    const r = await this.pool.query('DELETE FROM tv_channels');
+    return r.rowCount || 0;
+  }
+
   async stats() {
     const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users');
     const c = await this.pool.query('SELECT COUNT(*) AS n FROM conversations');
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
-    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n) };
+    const tv = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
+    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n) };
   }
   async listBroadcasts() { const { rows } = await this.pool.query('SELECT * FROM broadcasts ORDER BY created_at DESC'); return rows; }
   async createBroadcast({ title, body, authorId }) {

@@ -3,7 +3,7 @@ import { getLocale } from './i18n';
 const BASE = '/api/';
 // Les endpoints OMNIX (messagerie + super-admin) sont servis en natif par Next sous
 // /omnix/* — ils ne doivent jamais être proxysés vers unie.space via /api/*.
-const OMNIX_PREFIXES = ['messages/', 'admin/'];
+const OMNIX_PREFIXES = ['messages/', 'admin/', 'tv/'];
 function baseFor(path: string) {
   return OMNIX_PREFIXES.some((p) => path.startsWith(p)) ? '/omnix/' : BASE;
 }

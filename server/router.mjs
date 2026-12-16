@@ -4,6 +4,8 @@
 //
 // `ctx` (contexte de requête) fourni par chaque intégration :
 //   { uid, name, avatar, contentType, async json(), async raw(): Buffer, async text() }
+import { createHmac } from 'node:crypto';
+import net from 'node:net';
 import { getStore, ApiError } from './store.mjs';
 
 function readRawFrom(ctx) { return ctx.raw(); }
@@ -43,6 +45,100 @@ function parseMultipart(buf, contentType) {
     else fields[nameM[1]] = body.toString('utf8');
   }
   return { fields, file };
+}
+
+// --- TV / chaînes : validation & vues ---------------------------------------
+function channelView(c, { withPrivate = false } = {}) {
+  const v = { id: c.id, name: c.name, group: c.group || 'Autres', logo: c.logo || null, playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0 };
+  if (withPrivate) { v.createdAt = c.createdAt; v.updatedAt = c.updatedAt; }
+  return v;
+}
+function validHttpUrl(raw) {
+  try { const u = new URL(String(raw || '')); return u.protocol === 'http:' || u.protocol === 'https:'; }
+  catch { return false; }
+}
+
+// --- Anti-SSRF (même logique que src/lib/ssrf.ts : refuse localhost / adresses privées) ---
+function privateV4(a) {
+  const [x, y] = a;
+  return x === 0 || x === 10 || x === 127 || x >= 224 ||
+    (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) ||
+    (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127);
+}
+function isPrivateIp(ip) {
+  if (net.isIP(ip) === 4) return privateV4(ip.split('.').map(Number));
+  const l = ip.toLowerCase();
+  if (l.startsWith('::ffff:')) return isPrivateIp(l.slice(7));
+  return l === '::1' || l === '::' || /^f[cd]/.test(l) || /^fe[89ab]/.test(l);
+}
+/** Refuse une URL pointant sur localhost, un domaine local ou une IP privée (contrôle littéral, sans DNS). */
+function assertPublicHost(raw) {
+  let u;
+  try { u = new URL(String(raw || '')); } catch { throw new ApiError(400, 'URL de flux invalide'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new ApiError(400, 'protocole refusé (http/https attendu)');
+  const h = u.hostname.replace(/^\[|\]$/g, '');
+  if (/^localhost$|\.local$|internal$/i.test(h)) throw new ApiError(400, 'hôte refusé (adresse interne)');
+  if (net.isIP(h) && isPrivateIp(h)) throw new ApiError(400, 'adresse privée refusée');
+  return u;
+}
+
+// --- Signature HMAC-SHA256 du relais /stream (identique à src/lib/sign.ts, 6 h de validité) ---
+function signedStreamPath(u, ttl = 6 * 3600) {
+  const secret = process.env.STREAM_SECRET || '';
+  if (!secret) return null;
+  const e = Math.floor(Date.now() / 1000) + ttl;
+  const mac = createHmac('sha256', secret).update(u + '|' + e).digest('hex');
+  return `/stream?u=${encodeURIComponent(u)}&e=${e}&s=${mac}`;
+}
+/** Parse une playlist M3U / M3U8 en liste de chaînes (même logique que src/lib/m3u.ts). */
+function parseM3U(text) {
+  const out = []; let cur = null;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const l = raw.trim(); if (!l) continue;
+    if (l.startsWith('#EXTINF')) {
+      const attr = (k) => l.match(new RegExp(k + '="([^"]*)"', 'i'))?.[1];
+      cur = { name: l.slice(l.lastIndexOf(',') + 1).trim() || attr('tvg-name') || 'Chaîne', logo: attr('tvg-logo') || null, group: attr('group-title') || 'Autres' };
+    } else if (!l.startsWith('#')) {
+      if (/^https?:\/\//i.test(l)) out.push({ name: cur?.name || l, playUrl: l, logo: cur?.logo || null, group: cur?.group || 'Autres' });
+      cur = null;
+    }
+  }
+  return out;
+}
+function cleanChannelInput(b = {}) {
+  const name = String(b.name ?? '').trim().slice(0, 160);
+  const playUrl = String(b.playUrl ?? b.url ?? '').trim();
+  if (!name) throw new ApiError(400, 'Nom de chaîne requis');
+  if (!validHttpUrl(playUrl)) throw new ApiError(400, 'URL de flux invalide (http/https attendu)');
+  assertPublicHost(playUrl);
+  const group = String(b.group ?? '').trim().slice(0, 80) || 'Autres';
+  const logo = b.logo ? String(b.logo).trim().slice(0, 500) : null;
+  return { name, playUrl, group, logo, active: b.active === undefined ? true : !!b.active, sort: Number(b.sort) || 0 };
+}
+
+async function tvRoute(method, path, ctx) {
+  const store = await getStore();
+  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  const sub = (path.replace(/^\/(api|omnix)\/tv/, '').replace(/\/+$/, '') || '/');
+  const q = ctx.query || {};
+
+  if ((sub === '/live/channels' || sub === '/channels') && method === 'GET') {
+    const items = await store.listChannels({ group: q.group || undefined });
+    return { items: items.map((c) => channelView(c)) };
+  }
+  if (sub === '/live/resolve' && method === 'POST') {
+    const b = await json(ctx);
+    const playUrl = String(b.playUrl ?? b.url ?? '').trim();
+    if (!validHttpUrl(playUrl)) throw new ApiError(400, 'URL de flux invalide');
+    assertPublicHost(playUrl);
+    const ch = await store.findChannelByUrl(playUrl);
+    if (!ch) throw new ApiError(404, 'Chaîne introuvable');
+    if (ch.active === false) throw new ApiError(403, 'Chaîne désactivée');
+    // Lecture directe côté client (url) + repli relayé signé HMAC (/stream?u&e&s) si STREAM_SECRET est configuré.
+    const relay = signedStreamPath(ch.playUrl);
+    return { url: ch.playUrl, quality: b.quality || 'auto', id: ch.id, name: ch.name, ...(relay ? { relay } : {}) };
+  }
+  throw new ApiError(404, `TV : ${method} ${path}`);
 }
 
 async function messagesRoute(method, path, ctx) {
@@ -119,6 +215,46 @@ async function adminRoute(method, path, ctx) {
     if (method === 'GET') return await store.getSettings();
     if (method === 'PUT') { const b = await json(ctx); return await store.setSettings(b); }
   }
+  // --- Chaînes TV (gestion) -------------------------------------------------
+  if (sub === '/channels') {
+    if (method === 'GET') { const items = await store.listChannels({ includeInactive: true }); return items.map((c) => channelView(c, { withPrivate: true })); }
+    if (method === 'POST') { const ch = await store.createChannel(cleanChannelInput(await json(ctx))); return channelView(ch, { withPrivate: true }); }
+    if (method === 'DELETE') { const n = await store.clearChannels(); return { deleted: n }; }
+  }
+  if (sub === '/channels/bulk' && method === 'POST') {
+    const b = await json(ctx);
+    let items = Array.isArray(b.items) ? b.items : (Array.isArray(b.channels) ? b.channels : null);
+    if (!items && typeof b.m3u === 'string') items = parseM3U(b.m3u);
+    if (!items) throw new ApiError(400, 'Liste de chaînes requise (items ou m3u)');
+    const clean = [];
+    for (const it of items) {
+      try { clean.push(cleanChannelInput(it)); } catch { /* ignore les entrées invalides */ }
+    }
+    const added = await store.bulkCreateChannels(clean);
+    return { added, total: clean.length };
+  }
+  const cm = sub.match(/^\/channels\/([^/]+)$/);
+  if (cm) {
+    const id = cm[1];
+    if (method === 'PATCH' || method === 'PUT') {
+      const b = await json(ctx);
+      const patch = {};
+      if (b.name !== undefined) patch.name = String(b.name).trim().slice(0, 160);
+      if (b.group !== undefined) patch.group = String(b.group).trim().slice(0, 80) || 'Autres';
+      if (b.logo !== undefined) patch.logo = b.logo ? String(b.logo).trim().slice(0, 500) : null;
+      if (b.playUrl !== undefined) { if (!validHttpUrl(b.playUrl)) throw new ApiError(400, 'URL de flux invalide'); assertPublicHost(b.playUrl); patch.playUrl = String(b.playUrl).trim(); }
+      if (b.active !== undefined) patch.active = !!b.active;
+      if (b.sort !== undefined) patch.sort = Number(b.sort) || 0;
+      const ch = await store.updateChannel(id, patch);
+      if (!ch) throw new ApiError(404, 'Chaîne introuvable');
+      return channelView(ch, { withPrivate: true });
+    }
+    if (method === 'DELETE') {
+      const ok = await store.deleteChannel(id);
+      if (!ok) throw new ApiError(404, 'Chaîne introuvable');
+      return { ok: true };
+    }
+  }
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
 
@@ -126,6 +262,7 @@ export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
+  if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);
   throw new ApiError(404, 'Introuvable');
 }
 

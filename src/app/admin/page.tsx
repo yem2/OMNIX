@@ -6,7 +6,8 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { BRAND } from '@/lib/brand';
 
-type Stats = { users: number; conversations: number; messages: number; broadcasts: number };
+type Stats = { users: number; conversations: number; messages: number; broadcasts: number; channels?: number };
+type Ch = { id: string; name: string; group: string; logo?: string | null; playUrl: string; active: boolean; sort?: number };
 type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number };
 type BC = { id: string; title: string; body: string; createdAt: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
@@ -19,14 +20,18 @@ export default function Admin() {
   const [set, setSet] = useState<Settings>({});
   const [err, setErr] = useState('');
   const [title, setTitle] = useState(''); const [body, setBody] = useState('');
+  const [chs, setChs] = useState<Ch[]>([]);
+  const [chName, setChName] = useState(''); const [chGroup, setChGroup] = useState(''); const [chLogo, setChLogo] = useState(''); const [chUrl, setChUrl] = useState('');
+  const [m3u, setM3u] = useState(''); const [chErr, setChErr] = useState(''); const [chOk, setChOk] = useState('');
 
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [s, u, b, st] = await Promise.all([
-        api<any>(E.adminStats), api<any>(E.adminUsers), api<any>(E.adminBroadcasts), api<any>(E.adminSettings),
+      const [s, u, b, st, ch] = await Promise.all([
+        api<any>(E.adminStats), api<any>(E.adminUsers), api<any>(E.adminBroadcasts), api<any>(E.adminSettings), api<any>(E.adminChannels),
       ]);
       setStats(s); setUsers(Array.isArray(u) ? u : []); setBcs(Array.isArray(b) ? b : []); setSet(st || {});
+      setChs(Array.isArray(ch) ? ch : []);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
   useEffect(() => { if (user) load(); }, [user, load]);
@@ -38,6 +43,47 @@ export default function Admin() {
   };
   const toggle = async (k: keyof Settings) => { const next = { ...set, [k]: !set[k] }; setSet(next); try { await api(E.adminSettings, { method: 'PUT', body: next }); } catch (e: any) { setErr(e.message); } };
 
+  // --- Chaînes TV ---
+  const addChannel = async (e: React.FormEvent) => {
+    e.preventDefault(); setChErr(''); setChOk('');
+    if (!chName.trim() || !chUrl.trim()) return;
+    try {
+      await api(E.adminChannels, { method: 'POST', body: { name: chName, group: chGroup || 'Autres', logo: chLogo || null, playUrl: chUrl } });
+      setChName(''); setChGroup(''); setChLogo(''); setChUrl(''); setChOk('Chaîne ajoutée.'); load();
+    } catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+  const importM3u = async () => {
+    setChErr(''); setChOk('');
+    if (!m3u.trim()) return;
+    try {
+      const r = await api<any>(E.adminChannelsBulk, { method: 'POST', body: { m3u } });
+      setM3u(''); setChOk(`${r?.added ?? 0} chaîne(s) importée(s) (${r?.total ?? 0} détectée(s), doublons ignorés).`); load();
+    } catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+  const importFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    setChErr(''); setChOk('');
+    try {
+      const r = await api<any>(E.adminChannelsBulk, { method: 'POST', body: { m3u: await f.text() } });
+      setChOk(`${r?.added ?? 0} chaîne(s) importée(s).`); load();
+    } catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+  const toggleChannel = async (c: Ch) => {
+    setChErr('');
+    try { await api(E.adminChannel(c.id), { method: 'PATCH', body: { active: !c.active } }); setChs((l) => l.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x))); }
+    catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+  const removeChannel = async (c: Ch) => {
+    setChErr('');
+    try { await api(E.adminChannel(c.id), { method: 'DELETE' }); setChs((l) => l.filter((x) => x.id !== c.id)); }
+    catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+  const clearChannels = async () => {
+    setChErr('');
+    try { await api(E.adminChannels, { method: 'DELETE' }); setChs([]); setChOk('Toutes les chaînes ont été supprimées.'); load(); }
+    catch (e: any) { setChErr(e.message || 'Erreur'); }
+  };
+
   if (err && !stats) return <p className="err muted">{err}</p>;
   if (!stats) return <p className="muted">Chargement…</p>;
 
@@ -46,6 +92,7 @@ export default function Admin() {
     { k: 'conversations', label: 'Conversations', v: stats.conversations, icon: 'chat' },
     { k: 'messages', label: 'Messages', v: stats.messages, icon: 'comment' },
     { k: 'broadcasts', label: 'Annonces', v: stats.broadcasts, icon: 'fire' },
+    { k: 'channels', label: 'Chaînes TV', v: stats.channels ?? chs.length, icon: 'tv' },
   ];
 
   return (
@@ -113,6 +160,53 @@ export default function Admin() {
           </section>
         </div>
       </div>
+      <section className="card" style={{ marginTop: 16 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 style={{ margin: 0 }}>Chaînes TV en direct</h2>
+          <span className="muted" style={{ fontSize: 13 }}>{chs.length} chaîne(s)</span>
+        </div>
+        {chErr && <p className="err" style={{ margin: 0 }}>{chErr}</p>}
+        {chOk && <p className="muted" style={{ margin: 0 }}>{chOk}</p>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16 }} className="admin-grid">
+          <form onSubmit={addChannel} style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+            <b style={{ fontSize: 14 }}>Ajouter une chaîne</b>
+            <input value={chName} onChange={(e) => setChName(e.target.value)} placeholder="Nom de la chaîne" maxLength={160} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <input value={chGroup} onChange={(e) => setChGroup(e.target.value)} placeholder="Groupe (ex. Actu, Sport)" maxLength={80} />
+              <input value={chLogo} onChange={(e) => setChLogo(e.target.value)} placeholder="URL du logo (optionnel)" />
+            </div>
+            <input value={chUrl} onChange={(e) => setChUrl(e.target.value)} placeholder="URL du flux (https://…m3u8)" />
+            <button className="btn" disabled={!chName.trim() || !chUrl.trim()}>Ajouter la chaîne</button>
+          </form>
+          <div style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+            <b style={{ fontSize: 14 }}>Importer une playlist M3U / M3U8</b>
+            <textarea value={m3u} onChange={(e) => setM3u(e.target.value)} placeholder="#EXTM3U&#10;#EXTINF:-1 tvg-logo=&quot;…&quot; group-title=&quot;Actu&quot;,Nom de la chaîne&#10;https://…/live.m3u8" rows={5} />
+            <div className="row">
+              <button className="btn" disabled={!m3u.trim()} onClick={importM3u}>Importer le texte</button>
+              <label className="btn ghost">Fichier .m3u<input hidden type="file" accept=".m3u,.m3u8,text/plain,audio/x-mpegurl" onChange={importFile} /></label>
+            </div>
+            <small>Seules les URL http(s) sont conservées ; les flux déjà présents sont ignorés. Utilisez uniquement des flux dont vous avez le droit de diffusion.</small>
+          </div>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr style={{ textAlign: 'left', color: 'var(--mut)' }}><th style={th}>Chaîne</th><th style={th}>Groupe</th><th style={th}>Flux</th><th style={th}>Active</th><th style={th}></th></tr></thead>
+            <tbody>
+              {chs.map((c) => (
+                <tr key={c.id} style={{ borderTop: '1px solid var(--line)' }}>
+                  <td style={td}><b>{c.name}</b></td>
+                  <td style={td}>{c.group || 'Autres'}</td>
+                  <td style={{ ...td, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><code style={{ fontSize: 11 }} title={c.playUrl}>{c.playUrl}</code></td>
+                  <td style={td}><div style={{ width: 96 }}><Toggle label={c.active ? 'Oui' : 'Non'} on={!!c.active} onClick={() => toggleChannel(c)} /></div></td>
+                  <td style={td}><button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => removeChannel(c)}>Supprimer</button></td>
+                </tr>
+              ))}
+              {chs.length === 0 && <tr><td style={td} colSpan={5} className="muted">Aucune chaîne pour l’instant.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {chs.length > 0 && <div><button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={clearChannels}>Tout supprimer</button></div>}
+      </section>
       <p className="foot">Super Admin {BRAND.short} — backend auto-hébergé (server/api.mjs).</p>
     </div>
   );
