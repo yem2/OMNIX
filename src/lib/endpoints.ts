@@ -16,6 +16,8 @@ export const E = {
   reelLike: (id: string) => `reels/${id}/like`,         // POST / DELETE
   stories: 'stories',                                   // GET (rail) | POST multipart (media ?)
   storyView: (id: string) => `stories/${id}/view`,      // POST
+  storyViews: (id: string) => `stories/${id}/views`,    // GET (liste des personnes ayant vu)
+  storyReply: (id: string) => `stories/${id}/reply`,    // POST {content}
   requestCode: 'auth/request-code', confirmCode: 'auth/confirm-code',   // POST {destination, purpose | code}
   checkResetCode: 'auth/check-reset-code', resetCode: 'auth/reset-code', // POST {destination, code[, password]}
   account: 'users/me/account', updateMe: 'users/me', password: 'users/me/password', email: 'users/me/email',
