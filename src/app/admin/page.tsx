@@ -208,22 +208,22 @@ export default function Admin() {
               </div>
             </div>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+              <table className="actable" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
                 <thead><tr style={{ textAlign: 'left', color: 'var(--mut)' }}>
                   <th style={th}>Client</th><th style={th}>Identifiant</th><th style={th}>Conversations</th><th style={th}>Statut</th>
                 </tr></thead>
                 <tbody>
                   {filtered.map((u) => (
                     <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>
-                      <td style={td}>
+                      <td style={td} data-label="Client">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--grad)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700, flex: 'none' }}>{initialsOf(nameOf(u))}</span>
                           <b style={{ fontWeight: 600 }}>{nameOf(u)}</b>
                         </div>
                       </td>
-                      <td style={td}><code style={{ fontSize: 12, color: 'var(--mut)' }}>{shortId(u.id)}</code></td>
-                      <td style={td}>{u.conversations ?? 0}</td>
-                      <td style={td}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} /> Actif</span></td>
+                      <td style={td} data-label="Identifiant"><code style={{ fontSize: 12, color: 'var(--mut)' }}>{shortId(u.id)}</code></td>
+                      <td style={td} data-label="Conversations">{u.conversations ?? 0}</td>
+                      <td style={td} data-label="Statut"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} /> Actif</span></td>
                     </tr>
                   ))}
                   {filtered.length === 0 && <tr><td style={td} colSpan={4} className="muted">Aucun client ne correspond.</td></tr>}
@@ -393,7 +393,7 @@ function ChannelRow({ ch, onSave, onDelete }: { ch: CH; onSave: (id: string, p: 
           <button className="btn ghost" onClick={() => onDelete(ch.id)} aria-label="Supprimer" style={{ padding: '6px 10px' }}><Icon n="out" size={16} /></button>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+      <div className="chrow-inputs">
         <input value={o} onChange={(e) => setO(e.target.value)} placeholder="URL version originale" style={inp} />
         <input value={f} onChange={(e) => setF(e.target.value)} placeholder="URL version française" style={inp} />
       </div>
