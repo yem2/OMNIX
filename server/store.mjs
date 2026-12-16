@@ -268,7 +268,7 @@ class PgStore {
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS omnix_users (id TEXT PRIMARY KEY, username TEXT, first_name TEXT, last_name TEXT, avatar_url TEXT, created_at TIMESTAMPTZ DEFAULT now());
       CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, is_group BOOLEAN DEFAULT false, name TEXT, photo_url TEXT, status TEXT DEFAULT 'active', ephemeral_seconds INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
-      CREATE TABLE IF NOT EXISTS conversation_participants (conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, user_id TEXT, pinned BOOLEAN DEFAULT false, archived BOOLEAN DEFAULT false, left BOOLEAN DEFAULT false, last_read_at TIMESTAMPTZ, PRIMARY KEY(conversation_id, user_id));
+      CREATE TABLE IF NOT EXISTS conversation_participants (conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, user_id TEXT, pinned BOOLEAN DEFAULT false, archived BOOLEAN DEFAULT false, "left" BOOLEAN DEFAULT false, last_read_at TIMESTAMPTZ, PRIMARY KEY(conversation_id, user_id));
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE, sender_id TEXT, content TEXT, attachment_url TEXT, attachment_mime TEXT, reply_to_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), deleted BOOLEAN DEFAULT false);
       CREATE TABLE IF NOT EXISTS broadcasts (id TEXT PRIMARY KEY, title TEXT, body TEXT, author_id TEXT, created_at TIMESTAMPTZ DEFAULT now());
       CREATE TABLE IF NOT EXISTS channels (id TEXT PRIMARY KEY, name TEXT, category TEXT, original_url TEXT, french_url TEXT, has_original BOOLEAN DEFAULT false, has_french BOOLEAN DEFAULT false, status TEXT DEFAULT 'active', created_at TIMESTAMPTZ DEFAULT now());
@@ -299,7 +299,7 @@ class PgStore {
     return id;
   }
   async buildView(uid, c) {
-    const { rows: pr } = await this.pool.query('SELECT user_id, pinned, archived, left, last_read_at FROM conversation_participants WHERE conversation_id=$1', [c.id]);
+    const { rows: pr } = await this.pool.query('SELECT user_id, pinned, archived, "left", last_read_at FROM conversation_participants WHERE conversation_id=$1', [c.id]);
     const parts = pr.filter((p) => !p.left);
     const participants = parts.map((p) => ({ id: p.user_id }));
     const otherUser = c.is_group ? null : (participants.find((u) => u.id !== uid) || null);
@@ -317,7 +317,7 @@ class PgStore {
   }
   async listConversations(uid, { archived = false } = {}) {
     const { rows } = await this.pool.query(
-      `SELECT c.* FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id WHERE cp.user_id=$1 AND cp.left=false AND cp.archived=$2 ORDER BY c.updated_at DESC`,
+      `SELECT c.* FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id WHERE cp.user_id=$1 AND cp."left"=false AND cp.archived=$2 ORDER BY c.updated_at DESC`,
       [uid, archived]
     );
     const out = [];
@@ -325,7 +325,7 @@ class PgStore {
     return out;
   }
   async getConversation(uid, cid) {
-    const { rows } = await this.pool.query('SELECT c.* FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id WHERE c.id=$1 AND cp.user_id=$2 AND cp.left=false', [cid, uid]);
+    const { rows } = await this.pool.query('SELECT c.* FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id WHERE c.id=$1 AND cp.user_id=$2 AND cp."left"=false', [cid, uid]);
     if (!rows[0]) return null;
     const c = rows[0];
     const { rows: mr } = await this.pool.query('SELECT id, sender_id, content, attachment_url, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC', [cid]);
@@ -347,13 +347,13 @@ class PgStore {
   async setArchive(uid, cid, v) { await this.pool.query('UPDATE conversation_participants SET archived=$3 WHERE conversation_id=$1 AND user_id=$2', [cid, uid, v]); }
   async setEphemeral(cid, s) { await this.pool.query('UPDATE conversations SET ephemeral_seconds=$2 WHERE id=$1', [cid, s]); }
   async renameGroup(cid, name) { await this.pool.query('UPDATE conversations SET name=$2 WHERE id=$1', [cid, name]); }
-  async leaveGroup(uid, cid) { await this.pool.query('UPDATE conversation_participants SET left=true WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
+  async leaveGroup(uid, cid) { await this.pool.query('UPDATE conversation_participants SET "left"=true WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
   async unreadCount(uid) {
     const { rows } = await this.pool.query(
       `SELECT c.id, m.created_at, cp.last_read_at FROM conversations c
        JOIN conversation_participants cp ON cp.conversation_id=c.id
        JOIN messages m ON m.conversation_id=c.id AND m.deleted=false AND m.sender_id<>$1
-       WHERE cp.user_id=$1 AND cp.left=false AND cp.archived=false`,
+       WHERE cp.user_id=$1 AND cp."left"=false AND cp.archived=false`,
       [uid]
     );
     let n = 0;
