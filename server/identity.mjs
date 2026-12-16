@@ -69,7 +69,11 @@ export async function resolveIdentity(req) {
         headers: {
           Authorization: 'Bearer ' + token,
           Accept: 'application/json',
+          // Mêmes en-têtes que /stream/sign (implémentation déjà éprouvée vers API_ORIGIN).
+          ...(h.get('user-agent') ? { 'User-Agent': h.get('user-agent') } : {}),
           ...(h.get('accept-language') ? { 'Accept-Language': h.get('accept-language') } : {}),
+          ...(h.get('origin') ? { Origin: h.get('origin') } : {}),
+          ...(h.get('referer') ? { Referer: h.get('referer') } : {}),
         },
         cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT_MS),
