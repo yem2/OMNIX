@@ -55,7 +55,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => setMenu(false), [p]);
 
   const show = !AUTH.includes(p) && !!user;
-  const reels = p === '/reels'; const rail = p === '/' || p === '/explore'; const pills = p === '/' || p === '/explore' || p === '/messages';
+  const reels = p === '/reels'; const rail = p === '/explore'; const pills = p === '/' || p === '/explore' || p === '/messages';
   const on = (h: string) => (h === '/' ? p === '/' : h === '/more' ? MENU.some((m) => p.startsWith(m)) : p.startsWith(h));
   const onSide = (h: string) => (h === '/' ? p === '/' : h === '/profile/me' ? p.startsWith('/profile') : h === '/more' ? p === '/more' || p.startsWith('/settings') : h.startsWith('/create') ? false : p.startsWith(h));
   const toggle = () => {

@@ -126,8 +126,8 @@ export default function Feed() {
         if (nearTop()) { setAll((p) => merge(nu, p)); setFresh([]); } else setFresh(nu);
       } catch { }
     };
-    const t = setInterval(poll, 30000);
-    const r = setInterval(() => { if (document.visibilityState === 'visible' && nearTop() && Date.now() - last.current > 300000) refresh(); }, 60000);
+    const t = setInterval(poll, 300000); // nouveau contenu ajouté automatiquement toutes les 5 min
+    const r = setInterval(() => { if (document.visibilityState === 'visible' && nearTop() && Date.now() - last.current > 600000) refresh(); }, 60000);
     const vis = () => { if (document.visibilityState === 'visible' && Date.now() - last.current > 120000) refresh(); };
     const ev = () => refresh();
     document.addEventListener('visibilitychange', vis); window.addEventListener('omnix:refresh', ev);
@@ -161,8 +161,11 @@ export default function Feed() {
           <Link href="/create" className="c-mood"><Icon n="smile" size={18} /> Humeur</Link>
         </div>
       </section>
-      <div className="tabs" role="tablist" aria-label="Filtres du fil">
-        {SCOPES.map((s) => <button key={s.key || 'all'} role="tab" aria-selected={cat === s.key} className={cat === s.key ? 'on' : ''} onClick={() => pick(s.key)}>{s.label}</button>)}
+      <div className="tabrow">
+        <div className="tabs" role="tablist" aria-label="Filtres du fil">
+          {SCOPES.map((s) => <button key={s.key || 'all'} role="tab" aria-selected={cat === s.key} className={cat === s.key ? 'on' : ''} onClick={() => pick(s.key)}>{s.label}</button>)}
+        </div>
+        <button className="rbtn" onClick={refresh} aria-label="Actualiser le fil"><Icon n="refresh" size={18} /></button>
       </div>
       <Stories key={tick} />
       {posts.map((p, i) => <div key={p.id}><PostCard post={p} />{i === 1 && <Suggestions />}</div>)}

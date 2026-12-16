@@ -64,6 +64,9 @@ h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px}
 .viewer .top button{margin-left:auto;background:none;border:0;color:#fff;font-size:22px;cursor:pointer}
 .viewer .tap{position:absolute;top:60px;bottom:0;width:35%}.viewer .tap.l{left:0}.viewer .tap.r{right:0;width:65%}
 .tabs{display:flex;gap:6px}.tabs button{flex:1;padding:9px;border-radius:8px;border:0;background:var(--hov);cursor:pointer;color:var(--mut);font-weight:600}.tabs button.on{background:var(--a);color:#fff}
+.tabrow{display:flex;align-items:center;gap:10px;margin:2px 0 4px}.tabrow .tabs{flex:1}
+.rbtn{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;transition:background .15s,transform .1s}
+.rbtn:hover{background:var(--hov)}.rbtn:active{transform:scale(.94)}.rbtn svg{width:18px;height:18px}
 .chat{display:flex;flex-direction:column;gap:6px;padding-bottom:70px}
 .bub{max-width:80%;padding:8px 12px;border-radius:18px;background:var(--hov);align-self:flex-start;white-space:pre-wrap;word-break:break-word}
 .bub.me{align-self:flex-end;background:var(--a);color:#fff}
