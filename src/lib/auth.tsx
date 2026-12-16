@@ -33,7 +33,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => { reload(); }, [reload]);
   const finish = async (r: any) => { session.save(r.accessToken, r.refreshToken); if (r.user) setUser(r.user); else await reload(); };
-  useEffect(() => { setCurrentUser(user); }, [user]);
+  // Identité publiée SYNCHRONE pendant le rendu : les effets des composants enfants
+  // (ex. le chargement des chaînes TV dans /iptv) s'exécutent AVANT ceux du parent.
+  // Avec un useEffect, le premier appel /omnix/* partait sans X-User-Id -> 401.
+  setCurrentUser(user);
   const login = async (email: string, password: string) => {
     const r = await api<any>(E.login, { body: { email, password } });
     if (r.mfaRequired) return { mfaToken: r.mfaToken as string };

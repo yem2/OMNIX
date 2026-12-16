@@ -232,6 +232,40 @@ async function adminRoute(method, path, ctx) {
     if (method === 'POST') { const ch = await store.createChannel(cleanChannelInput(await json(ctx))); return channelView(ch, { withPrivate: true }); }
     if (method === 'DELETE') { const n = await store.clearChannels(); return { deleted: n }; }
   }
+  // --- Sonde de lecture : teste un flux DEPUIS le serveur (statut, CORS, 1er extrait) ---
+  // Retourne aussi une URL relais signée (/stream?u&e&s) pour vérifier le repli.
+  // Placée AVANT le match /channels/:id (sinon « probe » serait pris pour un id).
+  if (sub === '/channels/probe' && method === 'GET') {
+    const q = ctx.query || {};
+    const url = String(q.url || '').trim();
+    if (!validHttpUrl(url)) throw new ApiError(400, 'URL de flux invalide');
+    assertPublicHost(url);
+    const relay = signedStreamPath(url);
+    const out = { url, relay, via: 'server', region: process.env.VERCEL_REGION || null };
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const r = await fetch(url, {
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OMNIX)', Accept: '*/*' },
+      });
+      clearTimeout(timer);
+      out.status = r.status;
+      out.contentType = r.headers.get('content-type');
+      out.cors = r.headers.get('access-control-allow-origin');
+      out.location = r.headers.get('location') || null;
+      out.scheme = new URL(url).protocol;
+      const buf = await r.arrayBuffer().catch(() => new ArrayBuffer(0));
+      const txt = new TextDecoder().decode(new Uint8Array(buf.slice(0, 400)));
+      out.bodyHead = txt.slice(0, 200);
+      out.isM3U = txt.trimStart().startsWith('#EXTM3U');
+      out.bytes = buf.byteLength;
+    } catch (e) {
+      out.error = e?.name === 'AbortError' ? 'timeout 9s' : (e?.message || String(e));
+    }
+    return out;
+  }
   if (sub === '/channels/bulk' && method === 'POST') {
     const b = await json(ctx);
     let items = Array.isArray(b.items) ? b.items : (Array.isArray(b.channels) ? b.channels : null);

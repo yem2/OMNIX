@@ -34,9 +34,11 @@ let CURRENT_UID: string | null = null;
 let CURRENT_NAME: string | null = null;
 let CURRENT_AVATAR: string | null = null;
 export function setCurrentUser(u?: { id?: string; firstName?: string; lastName?: string; username?: string; avatarUrl?: string | null } | null) {
-  CURRENT_UID = u?.id || null;
-  CURRENT_NAME = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || null;
-  CURRENT_AVATAR = u?.avatarUrl ?? null;
+  const id = u?.id || null;
+  const name = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || null;
+  const avatar = u?.avatarUrl ?? null;
+  if (id === CURRENT_UID && name === CURRENT_NAME && avatar === CURRENT_AVATAR) return;
+  CURRENT_UID = id; CURRENT_NAME = name; CURRENT_AVATAR = avatar;
   try { if (CURRENT_UID) localStorage.setItem('omnix.uid', CURRENT_UID); else localStorage.removeItem('omnix.uid'); } catch {}
 }
 try { const s = localStorage.getItem('omnix.uid'); if (s) CURRENT_UID = s; } catch {}
