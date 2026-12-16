@@ -58,6 +58,6 @@ export const E = {
   supportOpen: 'support/thread/open', supportMessages: 'support/thread/messages', supportAttachment: 'support/thread/attachment',
   notifRead: (id: string) => `notifications/${id}/read`,
   // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
-  adminStats: 'admin/stats', adminUsers: 'admin/users',
+  adminStats: 'admin/stats', adminUsers: 'admin/users', adminActivity: 'admin/activity',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };

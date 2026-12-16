@@ -119,6 +119,7 @@ async function adminRoute(method, path, ctx) {
     if (method === 'GET') return await store.getSettings();
     if (method === 'PUT') { const b = await json(ctx); return await store.setSettings(b); }
   }
+  if (sub === '/activity' && method === 'GET') return await store.recentActivity(20);
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
 
