@@ -255,6 +255,7 @@ async function adminRoute(method, path, ctx) {
       return { ok: true };
     }
   }
+  if (sub === '/activity' && method === 'GET') return await store.recentActivity(20);
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
 

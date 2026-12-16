@@ -176,6 +176,16 @@ class MemoryStore {
       channels: this.channels.size,
     };
   }
+  recentActivity(limit = 20) {
+    const out = [];
+    for (const c of this.convs.values()) {
+      for (const m of c.messages) {
+        if (!m.deleted && m.content) out.push({ id: m.id, conversation_id: c.id, sender_id: m.sender_id, content: m.content, created_at: m.created_at, is_group: c.is_group, conv_name: c.name, first_name: null, last_name: null, username: null });
+      }
+    }
+    out.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    return out.slice(0, limit);
+  }
   listBroadcasts() { return [...this.broadcasts].reverse(); }
   createBroadcast({ title, body, authorId }) {
     const id = randomUUID();
@@ -387,6 +397,20 @@ class PgStore {
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
     const tv = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
     return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n) };
+  }
+  async recentActivity(limit = 20) {
+    const { rows } = await this.pool.query(
+      `SELECT m.id, m.conversation_id, m.sender_id, m.content, m.created_at,
+              c.is_group, c.name AS conv_name,
+              u.first_name, u.last_name, u.username
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       LEFT JOIN omnix_users u ON u.id = m.sender_id
+       WHERE m.deleted=false AND m.content IS NOT NULL AND m.content <> ''
+       ORDER BY m.created_at DESC LIMIT $1`,
+      [limit]
+    );
+    return rows;
   }
   async listBroadcasts() { const { rows } = await this.pool.query('SELECT * FROM broadcasts ORDER BY created_at DESC'); return rows; }
   async createBroadcast({ title, body, authorId }) {
