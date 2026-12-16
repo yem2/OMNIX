@@ -30,6 +30,24 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT || 3002);
+const API_ORIGIN = (process.env.API_ORIGIN || 'https://unie.space').replace(/\/+$/, '');
+const TRUST_HELLO = process.env.OMNIX_TRUST_HELLO === '1' || process.env.OMNIX_TRUST_USER_HEADER === '1';
+
+// Vérifie le jeton `?token=` auprès de l'API d'origine : sans cela, n'importe qui
+// pouvait annoncer `hello.userId = <victime>` et recevoir ses appels / messages SDP.
+async function verifyToken(token) {
+  if (!token) return null;
+  try {
+    const r = await fetch(API_ORIGIN + '/api/users/me', {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return null;
+    const u = await r.json().catch(() => null);
+    const id = u && (u.id ?? u.userId ?? u.user?.id);
+    return id ? String(id) : null;
+  } catch { return null; }
+}
 
 const server = http.createServer((req, res) => {
   if (req.url === '/health') return res.writeHead(200).end('ok');
@@ -46,21 +64,40 @@ const calls = new Map();
 function send(ws, obj) { if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj)); }
 function peerOf(callId, self) { const c = calls.get(callId); if (!c) return null; return self === c.a ? c.b : self === c.b ? c.a : null; }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   ws.userId = null;
   ws.callId = null;
+  const connUrl = new URL(req?.url || '/ws/calls', 'http://localhost');
+  ws.token = connUrl.searchParams.get('token') || '';
+  ws.authChecked = false;
+  ws.authUid = null;
 
-  ws.on('message', (data) => {
+  ws.on('message', async (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch { return; }
     if (!m || typeof m.type !== 'string') return;
 
     if (m.type === 'hello') {
-      ws.userId = String(m.userId || '');
-      if (ws.userId) clients.set(ws.userId, ws);
+      // L'identité est imposée par le jeton vérifié, pas par le champ `userId` envoyé
+      // par le client (usurpation sinon). En mode développement explicite seulement,
+      // `hello.userId` est accepté tel quel.
+      if (!ws.authChecked) {
+        ws.authChecked = true;
+        ws.authUid = TRUST_HELLO ? String(m.userId || '') || null : await verifyToken(ws.token);
+        if (!ws.authUid) { send(ws, { type: 'error', reason: 'unauthorized' }); try { ws.close(4401, 'unauthorized'); } catch {} return; }
+      }
+      const uid = ws.authUid;
+      if (ws.userId && ws.userId !== uid) {
+        const prev = clients.get(ws.userId);
+        if (prev === ws) clients.delete(ws.userId);
+      }
+      ws.userId = uid;
+      clients.set(uid, ws);
       return send(ws, { type: 'ready' });
     }
 
     if (m.type === 'call') {
+      if (!ws.userId) return send(ws, { type: 'error', reason: 'unauthorized' });
+      if (String(m.to || '') === ws.userId) return send(ws, { type: 'unreachable', callId: m.callId });
       const callee = m.to ? clients.get(String(m.to)) : null;
       if (!callee) return send(ws, { type: 'unreachable', callId: m.callId });
       const callId = m.callId || randomUUID();

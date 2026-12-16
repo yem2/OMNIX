@@ -42,7 +42,7 @@ export default function Iptv() {
   const [now, setNow] = useState<{ name: string; src: string; relay?: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [qual, setQual] = useState('auto');
   const playerRef = useRef<PlayerHandle>(null);
-  const [showReq, setShowReq] = useState(false); const [reqName, setReqName] = useState(''); const [reqUrl, setReqUrl] = useState(''); const [reqNote, setReqNote] = useState(''); const [reqLang, setReqLang] = useState('original'); const [reqSent, setReqSent] = useState(false); const [reqErr, setReqErr] = useState('');
+  const [showReq, setShowReq] = useState(false); const [reqName, setReqName] = useState(''); const [reqUrl, setReqUrl] = useState(''); const [reqNote, setReqNote] = useState(''); const [reqLang, setReqLang] = useState('original'); const [reqSent, setReqSent] = useState(false); const [reqErr, setReqErr] = useState(''); const [reqMsg, setReqMsg] = useState('');
 
   useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
   const loadChannels = () => {
@@ -112,7 +112,6 @@ export default function Iptv() {
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   if (!user) return null;
-  const [reqMsg, setReqMsg] = useState('');
   const sendReq = async () => {
     setReqErr(''); setReqMsg('');
     try {

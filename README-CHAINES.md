@@ -48,8 +48,8 @@
 `layout.tsx` de l'extrait d'origine était simplifié (sans Nav ni branding) ; dans OMNIX, le layout complet est conservé. `useRequireAuth` redirige vers `/login`.
 
 ## Logos des chaînes
-- Chaque entrée de `DEFAULT_CHANNELS` porte un `logo` (URL HTTPS de l'image ; 107/108 chaînes — G-eye TV sans logo).
-- `CATALOG_VERSION = 7` + `CATALOG_LOGO_FIXES` : `applyCatalogFixes()` applique les logos aux bases déjà semées
+- Chaque entrée de `DEFAULT_CHANNELS` porte un `logo` (URL HTTPS de l'image ; 153/153 chaînes).
+- `CATALOG_VERSION = 9` + `CATALOG_LOGO_FIXES` : `applyCatalogFixes()` applique les logos aux bases déjà semées
   (idempotent, une fois par version). Le logo est exposé par `/omnix/tv/live/channels`, `/omnix/tv/my-channels`
   et `/omnix/tv/status`.
 - Repli dans l'interface (`/iptv`) : si le logo manque ou échoue à charger, une pastille colorée affiche les

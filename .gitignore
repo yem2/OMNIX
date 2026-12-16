@@ -14,3 +14,6 @@ node_modules/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Extraction locale d APK (donnees de travail, ~3,3 Mo) - hors depot
+/extraction-apk/

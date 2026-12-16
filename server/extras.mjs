@@ -104,9 +104,11 @@ function linkOf(block) {
 }
 function parseFeed(xml, feed) {
   const out = [];
-  const blocks = xml.split(/<(item|entry)[\s>]/i).slice(1);
-  for (let i = 0; i < blocks.length; i += 2) {
-    const b = blocks[i]; if (!b) continue;
+  // Groupe NON capturant : sinon `split` renvoie le délimiteur (« item ») dans le
+  // tableau et tous les blocs sont décalés -> aucun article n'était extrait.
+  const blocks = String(xml || '').split(/<(?:item|entry)[\s>]/i).slice(1);
+  for (const b of blocks) {
+    if (!b) continue;
     const title = tag(b, 'title'); const link = linkOf(b);
     if (!title || !link) continue;
     const imgM = b.match(/<enclosure[^>]+url="([^"]+)"[^>]*type="image/i) || b.match(/<media:content[^>]+url="([^"]+)"/i) || b.match(/<media:thumbnail[^>]+url="([^"]+)"/i);
@@ -162,7 +164,6 @@ function listingView(l) {
     category: l.category || 'Divers', city: l.city || null, condition: l.condition || null, photoUrl: l.photoUrl || null,
     sellerId: l.sellerId || null, sellerName: l.sellerName || null, status: l.status || 'active',
     createdAt: l.createdAt || null, updatedAt: l.updatedAt || null,
-    mine: !!l.sellerId,
   };
 }
 export async function marketRoute(method, path, ctx) {
@@ -191,7 +192,7 @@ export async function marketRoute(method, path, ctx) {
       photoUrl: str(b.photoUrl, 800) || null, status: 'active',
       sellerId: uid, sellerName: str(ctx.name || 'Vendeur', 120),
     });
-    return listingView(doc);
+    return { ...listingView(doc), mine: true };
   }
   const lm = sub.match(/^\/listings\/([^/]+)$/);
   if (lm) {
@@ -206,10 +207,13 @@ export async function marketRoute(method, path, ctx) {
       if (b.title !== undefined) patch.title = str(b.title, 140) || cur.title;
       if (b.description !== undefined) patch.description = str(b.description, 3000);
       if (b.price !== undefined) patch.price = Math.max(0, Math.round(Number(b.price) || 0));
+      if (b.currency !== undefined) patch.currency = str(b.currency, 10) || 'FCFA';
       if (b.category !== undefined) patch.category = str(b.category, 60);
-      if (b.city !== undefined) patch.city = str(b.city, 80);
+      if (b.city !== undefined) patch.city = str(b.city, 80) || null;
+      if (b.condition !== undefined) patch.condition = str(b.condition, 40) || null;
+      if (b.photoUrl !== undefined) patch.photoUrl = str(b.photoUrl, 800) || null;
       if (b.status !== undefined && ['active', 'sold'].includes(b.status)) patch.status = b.status;
-      return listingView(await store.docPut('market', id, patch));
+      return { ...listingView(await store.docPut('market', id, patch)), mine: true };
     }
   }
   throw new ApiError(404, `Marketplace : ${method} ${path}`);
@@ -270,6 +274,7 @@ export async function communityRoute(method, path, ctx) {
 
 // --- STOCKAGE (fichiers personnels : métadonnées + contenu base64) ----------
 const MAX_FILE_BYTES = 1.5 * 1024 * 1024; // 1,5 Mo par fichier (limite corps serverless Vercel)
+const FILES_QUOTA_BYTES = 20 * 1024 * 1024; // 20 Mo par compte (total des fichiers)
 function fileView(f, withData = false) {
   const v = { id: f.id, name: f.name, mime: f.mime || 'application/octet-stream', size: Number(f.size) || 0, folder: f.folder || 'Général', createdAt: f.createdAt || null, updatedAt: f.updatedAt || null };
   if (withData) v.dataUrl = f.dataUrl || null;
@@ -284,7 +289,7 @@ export async function filesRoute(method, path, ctx) {
     const all = await store.docList('files').then((l) => l.filter((f) => f.ownerId === uid));
     all.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     const used = all.reduce((n, f) => n + (Number(f.size) || 0), 0);
-    return { items: all.map((f) => fileView(f)), quota: { used, limit: 20 * 1024 * 1024, files: all.length } };
+    return { items: all.map((f) => fileView(f)), quota: { used, limit: FILES_QUOTA_BYTES, files: all.length } };
   }
   if ((sub === '/' || sub === '/items') && method === 'POST') {
     const b = await readJson(ctx);
@@ -294,6 +299,10 @@ export async function filesRoute(method, path, ctx) {
     const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
     const size = Math.floor(Buffer.from(b64, 'base64').length);
     if (size > MAX_FILE_BYTES) throw new ApiError(413, 'Fichier trop volumineux (1,5 Mo max par fichier)');
+    // Quota global de 20 Mo par compte (le quota annoncé par GET /files doit être appliqué).
+    const mineFiles = await store.docList('files').then((l) => l.filter((f) => f.ownerId === uid));
+    const usedBytes = mineFiles.reduce((n, f) => n + (Number(f.size) || 0), 0);
+    if (usedBytes + size > FILES_QUOTA_BYTES) throw new ApiError(413, 'Espace de stockage plein (20 Mo max par compte)');
     const mime = (dataUrl.match(/^data:([^;]+);/i)?.[1] || b.mime || 'application/octet-stream').slice(0, 120);
     const id = crypto.randomUUID();
     const doc = await store.docPut('files', id, {
@@ -330,6 +339,7 @@ export async function callsRoute(method, path, ctx) {
     const b = await readJson(ctx);
     const to = str(b.to, 80); const kind = b.kind === 'video' ? 'video' : 'audio';
     if (!to) throw new ApiError(400, 'Destinataire requis');
+    if (to === uid) throw new ApiError(400, 'Impossible de s’appeler soi-même');
     if (!b.offer) throw new ApiError(400, 'Offre SDP requise');
     const id = crypto.randomUUID();
     await store.docPut('calls', id, {

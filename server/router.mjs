@@ -15,6 +15,14 @@ import { listArchiveAudio, AudioError } from './archive-audio.mjs';
 import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
 import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 
+/** Exige une identité vérifiée. Si le service d'identité (API d'origine) est
+ *  injoignable, renvoie 503 plutôt que 401 : le client ne doit pas purger sa session
+ *  sur une panne réseau transitoire. */
+function requireUid(ctx) {
+  if (ctx.uid) return;
+  if (ctx.identityError) throw new ApiError(503, "Service d'authentification momentanément indisponible");
+  throw new ApiError(401, 'Authentification requise (jeton Bearer valide attendu)');
+}
 function readRawFrom(ctx) { return ctx.raw(); }
 async function json(ctx) {
   const ct = ctx.contentType || '';
@@ -126,7 +134,7 @@ function cleanChannelInput(b = {}) {
 
 async function tvRoute(method, path, ctx) {
   const store = await getStore();
-  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  requireUid(ctx);
   const sub = (path.replace(/^\/(api|omnix)\/tv/, '').replace(/\/+$/, '') || '/');
   const q = ctx.query || {};
 
@@ -193,8 +201,8 @@ async function tvRoute(method, path, ctx) {
 
 async function messagesRoute(method, path, ctx) {
   const store = await getStore();
-  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
-  if (ctx.name || ctx.avatar) store.upsertUser({ id: ctx.uid, firstName: ctx.name, avatarUrl: ctx.avatar });
+  requireUid(ctx);
+  if (ctx.name || ctx.avatar) await store.upsertUser({ id: ctx.uid, firstName: ctx.name, avatarUrl: ctx.avatar });
 
   const sub = path.replace(/^\/(api|omnix)\/messages/, '').replace(/\/+$/, '');
   if (sub === '/conversations') {
@@ -219,8 +227,14 @@ async function messagesRoute(method, path, ctx) {
   const m = sub.match(/^\/conversations\/([^/]+)(\/.*)?$/);
   if (m) {
     const cid = m[1]; const rest = m[2] || '';
+    /** Refuse toute action sur une conversation dont l'appelant n'est pas membre. */
+    const requireMember = async () => {
+      const conv = await store.getConversation(ctx.uid, cid);
+      if (!conv) throw new ApiError(404, 'Conversation introuvable');
+      return conv;
+    };
     if (rest === '') {
-      if (method === 'GET') { const r = await store.getConversation(ctx.uid, cid); if (!r) throw new ApiError(404, 'Conversation introuvable'); return r; }
+      if (method === 'GET') { return await requireMember(); }
       if (method === 'POST') {
         const b = await json(ctx);
         if (b.content === undefined && b.replyToId === undefined && b.attachmentUrl === undefined) throw new ApiError(400, 'Contenu requis');
@@ -229,6 +243,7 @@ async function messagesRoute(method, path, ctx) {
     }
     if (rest === '/attachment') {
       if (method === 'POST') {
+        await requireMember();
         const buf = await readRawFrom(ctx);
         const { fields, file } = parseMultipart(buf, ctx.contentType);
         if (!file) throw new ApiError(400, 'Fichier requis');
@@ -236,16 +251,26 @@ async function messagesRoute(method, path, ctx) {
         return await store.sendMessage(ctx.uid, cid, { attachmentUrl: dataUrl, attachmentMime: file.mime, content: fields.content || '' });
       }
     }
-    if (rest === '/read' && method === 'POST') { await store.markRead(ctx.uid, cid); return { ok: true }; }
-    if (rest === '/unread' && method === 'POST') { await store.markUnread(ctx.uid, cid); return { ok: true }; }
-    if (rest === '/pin' && method === 'POST') { await store.setPin(ctx.uid, cid, true); return { ok: true }; }
-    if (rest === '/pin' && method === 'DELETE') { await store.setPin(ctx.uid, cid, false); return { ok: true }; }
-    if (rest === '/archive' && method === 'POST') { await store.setArchive(ctx.uid, cid, true); return { ok: true }; }
-    if (rest === '/archive' && method === 'DELETE') { await store.setArchive(ctx.uid, cid, false); return { ok: true }; }
-    if ((rest === '/request/accept' || rest === '/request/decline') && method === 'POST') { return { ok: true }; }
-    if (rest === '/ephemeral' && method === 'PUT') { const b = await json(ctx); await store.setEphemeral(cid, Number(b.seconds) || 0); return { ok: true }; }
-    if (rest === '/group/name' && method === 'PATCH') { const b = await json(ctx); await store.renameGroup(cid, b.name); return { ok: true }; }
-    if (rest === '/group/leave' && method === 'POST') { await store.leaveGroup(ctx.uid, cid); return { ok: true }; }
+    if (rest === '/read' && method === 'POST') { await requireMember(); await store.markRead(ctx.uid, cid); return { ok: true }; }
+    if (rest === '/unread' && method === 'POST') { await requireMember(); await store.markUnread(ctx.uid, cid); return { ok: true }; }
+    if (rest === '/pin' && method === 'POST') { await requireMember(); await store.setPin(ctx.uid, cid, true); return { ok: true }; }
+    if (rest === '/pin' && method === 'DELETE') { await requireMember(); await store.setPin(ctx.uid, cid, false); return { ok: true }; }
+    if (rest === '/archive' && method === 'POST') { await requireMember(); await store.setArchive(ctx.uid, cid, true); return { ok: true }; }
+    if (rest === '/archive' && method === 'DELETE') { await requireMember(); await store.setArchive(ctx.uid, cid, false); return { ok: true }; }
+    if ((rest === '/request/accept' || rest === '/request/decline') && method === 'POST') { await requireMember(); return { ok: true }; }
+    if (rest === '/ephemeral' && method === 'PUT') {
+      const conv = await requireMember(); const b = await json(ctx);
+      if (conv.conversation?.isGroup) throw new ApiError(403, 'Seul un groupe permet des messages éphémères');
+      await store.setEphemeral(cid, Number(b.seconds) || 0); return { ok: true };
+    }
+    if (rest === '/group/name' && method === 'PATCH') {
+      const conv = await requireMember();
+      if (!conv.conversation?.isGroup) throw new ApiError(403, 'Conversation de groupe requise');
+      const b = await json(ctx);
+      await store.renameGroup(cid, String(b.name ?? '').trim().slice(0, 120) || conv.conversation.name || 'Groupe');
+      return { ok: true };
+    }
+    if (rest === '/group/leave' && method === 'POST') { await requireMember(); await store.leaveGroup(ctx.uid, cid); return { ok: true }; }
   }
   throw new ApiError(404, `Endpoint messages non pris en charge : ${method} ${path}`);
 }
@@ -281,7 +306,7 @@ function cleanVodInput(b = {}) {
 // Sources exclusivement légales et libres de DRM (domaine public / CC sur archive.org).
 async function vodRoute(method, path, ctx) {
   const store = await getStore();
-  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  requireUid(ctx);
   const sub = (path.replace(/^\/(api|omnix)\/vod/, '').replace(/\/+$/, '') || '/');
   const q = ctx.query || {};
 
@@ -613,6 +638,7 @@ async function adminRoute(method, path, ctx) {
 
   // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
   if (sub === '/channel-requests' && method === 'POST') {
+    if (!ctx.uid) throw new ApiError(401, 'Authentification requise');
     const b = await json(ctx);
     const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid || null });
     return { id };
@@ -675,7 +701,21 @@ async function adminRoute(method, path, ctx) {
   // --- Sonde de lecture : teste un flux DEPUIS le serveur (statut, CORS, 1er extrait) ---
   // Retourne aussi une URL relais signée (/stream?u&e&s) pour vérifier le repli.
   // Placée AVANT le match /channels/:id (sinon « probe » serait pris pour un id).
-  if (sub === '/channels/check-all' && method === 'POST') return await store.checkAllChannelHealth();
+  // Sonde par lots (budget ~7 s par appel) : si `remaining > 0`, le client rappelle avec
+  // `offset` pour poursuivre. Permet de sonder 150+ chaînes malgré la limite de 10 s
+  // par fonction serverless (sinon la requête était coupée et rien n'était enregistré).
+  if (sub === '/channels/check-all' && method === 'POST') {
+    const b = await json(ctx).catch(() => ({}));
+    const ids = Array.isArray(b.ids) ? b.ids.map((x) => String(x)).slice(0, 40) : undefined;
+    const offset = Math.max(0, Number(b.offset ?? ctx.query?.offset) || 0);
+    const budgetMs = Math.min(8000, Math.max(1000, Number(b.budgetMs) || 7000));
+    return await store.checkAllChannelHealth({ ids, offset, budgetMs });
+  }
+  // Variante GET pour les sondes unitaires groupées par identifiants (max 40 id/appel).
+  if (sub === '/channels/check' && method === 'GET') {
+    const ids = String(ctx.query?.ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 40);
+    return await store.checkAllChannelHealth({ ids, budgetMs: 7000 });
+  }
   const hck = sub.match(/^\/channels\/([^/]+)\/check$/);
   if (hck && method === 'POST') return channelView(await store.checkChannelHealth(hck[1]), { withPrivate: true });
   if (sub === '/channels/probe' && method === 'GET') {
@@ -847,6 +887,12 @@ async function adminRoute(method, path, ctx) {
 
 export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
+  // Diagnostic public : le service d'identité (API d'origine) est-il joignable depuis ce
+  // déploiement ? Utile car les routes /omnix/* privées en dépendent désormais.
+  if (path === '/omnix/identity/status' && method === 'GET') {
+    const { identityHealth } = await import('./identity.mjs');
+    return await identityHealth();
+  }
   // Endpoint public : santé des chaînes TV (page « État du service », sans authentification)
   if ((path === '/omnix/tv/status' || path === '/omnix/channel-catalog') && method === 'GET') {
     const chs = await (await getStore()).listChannels();

@@ -2,16 +2,21 @@
 // préfixe /omnix/*, délégué au routeur partagé. Servi en natif par Next (jamais /api/*).
 import { routeApi, ApiError } from '@root/server/router.mjs';
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolveIdentity } from '@root/server/identity.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function handle(req: NextRequest) {
   const h = req.headers;
+  // Identité VÉRIFIÉE auprès de l'API d'origine (jeton Bearer) : les en-têtes
+  // X-User-Id / X-User-Name ne sont plus acceptés tels quels (usurpation sinon).
+  const who = await resolveIdentity(req);
   const ctx = {
-    uid: h.get('x-user-id') || undefined,
-    name: h.get('x-user-name') || undefined,
-    avatar: h.get('x-user-avatar') || undefined,
+    uid: who.uid,
+    name: who.name,
+    avatar: who.avatar,
+    identityError: !!who.upstreamError,
     contentType: h.get('content-type') || '',
     query: Object.fromEntries(req.nextUrl.searchParams.entries()),
     async text() { return await req.text(); },

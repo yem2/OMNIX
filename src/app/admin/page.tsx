@@ -85,7 +85,24 @@ export default function Admin() {
   const updCatalogChannel = async (id: string, patch: Record<string, unknown>) => { try { await api(E.adminChannelCatalogItem(id), { method: 'PUT', body: patch }); load(); } catch (e: any) { setErr(e.message); } };
   const delCatalogChannel = async (id: string) => { try { await api(E.adminChannelCatalogItem(id), { method: 'DELETE' }); load(); } catch (e: any) { setErr(e.message); } };
   const checkTvOne = async (id: string) => { try { await api(E.adminChannelHealthCheck(id), { method: 'POST' }); load(); } catch (e: any) { setChErr(e.message); } };
-  const checkTvAll = async () => { setChecking(true); try { await api(E.adminChannelHealthCheckAll, { method: 'POST' }); load(); } catch (e: any) { setChErr(e.message); } finally { setChecking(false); } };
+  // Sonde par lots : le serveur s'arrête avant la limite serverless et indique combien
+  // de chaînes restent (`remaining`). On enchaîne les appels jusqu'à couvrir tout le
+  // catalogue (garde-fou : 30 tours max).
+  const checkTvAll = async () => {
+    setChecking(true); setChErr('');
+    try {
+      let offset = 0;
+      for (let round = 0; round < 30; round++) {
+        const r = await api<any>(E.adminChannelHealthCheckAll, { method: 'POST', body: { offset } });
+        const total = Number(r?.total) || 0;
+        const done = Number(r?.checked) || 0;
+        if (!r?.remaining || !done) break;
+        offset += done;
+        if (total && offset >= total) break;
+      }
+      load();
+    } catch (e: any) { setChErr(e.message); } finally { setChecking(false); }
+  };
   const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch {} };
   const [reqUrls, setReqUrls] = useState<Record<string, string>>({});
   const setReqStatus = async (id: string, status: string) => {

@@ -32,7 +32,11 @@ export default function Communities() {
     setBusy(false);
   };
   const join = async (c: Cm) => {
-    try { await api(E.communityJoin(c.id), { method: c.joined ? 'DELETE' : 'POST', body: c.joined ? undefined : {} }); load(); if (open?.id === c.id) openCm({ ...open, joined: !c.joined }); }
+    try {
+      const r = await api<any>(E.communityJoin(c.id), { method: c.joined ? 'DELETE' : 'POST', body: c.joined ? undefined : {} });
+      load();
+      if (open?.id === c.id) setOpen((o) => o && o.id === c.id ? { ...o, joined: r?.joined ?? !c.joined, membersCount: r?.membersCount ?? (o.membersCount || 0) + (c.joined ? -1 : 1) } : o);
+    }
     catch (e: any) { setErr(e.message); }
   };
   const openCm = async (c: Cm) => {
@@ -50,7 +54,7 @@ export default function Communities() {
     <>
       <button className="btn ghost" style={{ marginBottom: 10 }} onClick={() => { setOpen(null); load(); }}>← Toutes les communautés</button>
       <h1>{open.name}</h1>
-      <p className="muted" style={{ marginTop: -6 }}>{open.theme || 'Général'} · {(open.membersCount || 0) + (open.joined ? 0 : 0)} membre{(open.membersCount || 0) > 1 ? 's' : ''}{open.description ? ` — ${open.description}` : ''}</p>
+      <p className="muted" style={{ marginTop: -6 }}>{open.theme || 'Général'} · {open.membersCount || 0} membre{(open.membersCount || 0) > 1 ? 's' : ''}{open.description ? ` — ${open.description}` : ''}</p>
       <div className="row" style={{ marginBottom: 12 }}>
         <button className={'btn ' + (open.joined ? 'ghost' : '')} onClick={() => join(open)}>{open.joined ? 'Quitter' : 'Rejoindre'}</button>
       </div>

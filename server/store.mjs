@@ -73,6 +73,16 @@ export class MemoryStore {
   }
   createConversation({ creatorId, memberIds = [], members = [], name, isGroup }) {
     const ids = Array.from(new Set([creatorId, ...memberIds]));
+    // Une conversation individuelle entre deux mêmes membres ne doit pas être dupliquée
+    // à chaque clic sur « Message » : on renvoie celle qui existe déjà.
+    if (!isGroup && ids.length === 2) {
+      const key = [...ids].sort().join('|');
+      for (const c of this.convs.values()) {
+        if (c.is_group) continue;
+        const active = [...c.participants.entries()].filter(([, p]) => !p.left).map(([uid]) => uid).sort();
+        if (active.length === 2 && active.join('|') === key) return c.id;
+      }
+    }
     const id = randomUUID();
     const conv = {
       id, is_group: !!isGroup, name: name || null, photo_url: null, status: 'active',
@@ -124,6 +134,8 @@ export class MemoryStore {
   sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime }) {
     const c = this.convs.get(cid);
     if (!c) return null;
+    const part = c.participants.get(uid);
+    if (!part || part.left) throw new ApiError(403, 'Vous ne participez pas à cette conversation');
     const m = {
       id: randomUUID(), conversation_id: cid, sender_id: uid, content: content || null,
       attachment_url: attachmentUrl || null, attachment_mime: attachmentMime || null,
@@ -177,6 +189,11 @@ export class MemoryStore {
     return personal ? { ...personal } : null;
   }
   createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0, ownerId = null }) {
+    // Pas de doublon dans le catalogue global pour une même URL.
+    if (!ownerId) {
+      const glob = [...this.channels.values()].find((c) => !c.ownerId && c.playUrl === playUrl);
+      if (glob) return { ...glob };
+    }
     // Pas de doublon pour une chaîne personnelle (même propriétaire + même URL).
     if (ownerId) {
       const dup = [...this.channels.values()].find((c) => c.ownerId === ownerId && c.playUrl === playUrl);
@@ -224,9 +241,28 @@ export class MemoryStore {
     c.updatedAt = c.checkedAt;
     return { ...c };
   }
-  async checkAllChannelHealth() {
-    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
-    for (const c of this.channels.values()) {
+  /**
+   * Sonde les chaînes par lots (borné en temps) pour rester dans la limite de durée
+   * d'une fonction serverless (Vercel Hobby : 10 s). Sans borne, 153 chaînes × 6 s de
+   * timeout dépassaient la limite et `checked_at` restait vide en production.
+   * @param {{ ids?: string[], limit?: number, offset?: number, budgetMs?: number }} [opts]
+   */
+  async checkAllChannelHealth(opts = {}) {
+    const { ids, limit, budgetMs = 7000 } = opts;
+    const started = Date.now();
+    const all = [];
+    if (Array.isArray(ids) && ids.length) {
+      for (const id of ids) { const c = this.channels.get(id); if (c) all.push(c); }
+    } else {
+      let arr = [...this.channels.values()].sort((a, b) => (a.sort - b.sort) || String(a.name).localeCompare(String(b.name)));
+      const off = Math.max(0, Number(opts.offset) || 0);
+      arr = opts.limit ? arr.slice(off, off + Math.max(1, Number(opts.limit) || 1)) : arr.slice(off);
+      all.push(...arr);
+    }
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0, remaining: 0, total: [...this.channels.values()].length };
+    for (let i = 0; i < all.length; i++) {
+      if (Date.now() - started > budgetMs) { summary.remaining = all.length - i; break; }
+      const c = all[i];
       const r = await probeHealthUrl(c.playUrl);
       c.health = r.ok ? 'working' : 'broken';
       c.lastError = r.ok ? null : (r.error || 'Erreur inconnue');
@@ -591,6 +627,22 @@ class PgStore {
   userView(id) { return { id }; }
   async createConversation({ creatorId, memberIds = [], members = [], name, isGroup }) {
     const ids = Array.from(new Set([creatorId, ...memberIds]));
+    if (!isGroup && ids.length === 2) {
+      const { rows } = await this.pool.query(
+        `SELECT c.id FROM conversations c
+         JOIN conversation_participants cp ON cp.conversation_id=c.id AND cp."left"=false
+         WHERE c.is_group=false AND cp.user_id = ANY($1::text[])
+         GROUP BY c.id HAVING COUNT(*) = 2
+            AND BOOL_AND(cp.user_id = ANY($1::text[])) LIMIT 1`,
+        [ids]
+      );
+      if (rows.length) {
+        // Vérifie que la conversation ne contient exactement que ces deux participants.
+        const cid = rows[0].id;
+        const chk = await this.pool.query('SELECT COUNT(*)::int AS n FROM conversation_participants WHERE conversation_id=$1 AND "left"=false', [cid]);
+        if (chk.rows[0]?.n === 2) return cid;
+      }
+    }
     const id = randomUUID();
     await this.pool.query('INSERT INTO conversations (id, is_group, name) VALUES ($1,$2,$3)', [id, !!isGroup, name || null]);
     for (const uid of ids) await this.pool.query('INSERT INTO conversation_participants (conversation_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, uid]);
@@ -601,7 +653,25 @@ class PgStore {
   async buildView(uid, c) {
     const { rows: pr } = await this.pool.query('SELECT user_id, pinned, archived, "left", last_read_at FROM conversation_participants WHERE conversation_id=$1', [c.id]);
     const parts = pr.filter((p) => !p.left);
-    const participants = parts.map((p) => ({ id: p.user_id }));
+    // Profils des participants (nom/avatar) : sans cela, `otherUser` ne contenait que
+    // { id } en Postgres et les conversations s'affichaient « Utilisateur ».
+    const ids = parts.map((p) => p.user_id);
+    let profiles = [];
+    if (ids.length) {
+      const { rows: ur } = await this.pool.query('SELECT id, username, first_name, last_name, avatar_url FROM omnix_users WHERE id = ANY($1::text[])', [ids]);
+      profiles = ur;
+    }
+    const pmap = new Map(profiles.map((u) => [u.id, u]));
+    const participants = parts.map((p) => {
+      const u = pmap.get(p.user_id);
+      return {
+        id: p.user_id,
+        username: u?.username ?? undefined,
+        firstName: u?.first_name ?? undefined,
+        lastName: u?.last_name ?? undefined,
+        avatarUrl: u?.avatar_url ?? undefined,
+      };
+    });
     const otherUser = c.is_group ? null : (participants.find((u) => u.id !== uid) || null);
     const { rows: mr } = await this.pool.query('SELECT id, sender_id, content, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC', [c.id]);
     const msgs = mr;
@@ -633,6 +703,7 @@ class PgStore {
     return { conversation: await this.buildView(uid, c), messages };
   }
   async sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime }) {
+    if (!(await this.isParticipant(uid, cid))) throw new ApiError(403, 'Vous ne participez pas à cette conversation');
     const id = randomUUID();
     await this.pool.query(
       'INSERT INTO messages (id, conversation_id, sender_id, content, attachment_url, attachment_mime, reply_to_id) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -640,6 +711,11 @@ class PgStore {
     );
     await this.pool.query('UPDATE conversations SET updated_at=now() WHERE id=$1', [cid]);
     return { id };
+  }
+  /** Vrai si l'utilisateur participe à la conversation (et ne l'a pas quittée). */
+  async isParticipant(uid, cid) {
+    const { rows } = await this.pool.query('SELECT 1 FROM conversation_participants WHERE conversation_id=$1 AND user_id=$2 AND "left"=false LIMIT 1', [cid, uid]);
+    return !!rows.length;
   }
   async markRead(uid, cid) { await this.pool.query('UPDATE conversation_participants SET last_read_at=now() WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
   async markUnread(uid, cid) { await this.pool.query('UPDATE conversation_participants SET last_read_at=NULL WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
@@ -698,6 +774,10 @@ class PgStore {
     return rows[0] ? PgStore.pgChannel(rows[0]) : null;
   }
   async createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0, ownerId = null }) {
+    if (!ownerId) {
+      const glob = await this.pool.query('SELECT * FROM tv_channels WHERE owner_id IS NULL AND play_url=$1 LIMIT 1', [playUrl]);
+      if (glob.rows.length) return PgStore.pgChannel(glob.rows[0]);
+    }
     if (ownerId) {
       const dup = await this.pool.query('SELECT * FROM tv_channels WHERE owner_id=$1 AND play_url=$2 LIMIT 1', [ownerId, playUrl]);
       if (dup.rows.length) return PgStore.pgChannel(dup.rows[0]);
@@ -755,16 +835,33 @@ class PgStore {
       [id, health, r.ok ? null : (r.error || 'Erreur inconnue')]);
     return await this.getChannel(id);
   }
-  async checkAllChannelHealth() {
-    const items = await this.listChannels({ includeInactive: true });
-    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
-    for (const c of items) {
-      const r = await probeHealthUrl(c.playUrl);
-      const health = r.ok ? 'working' : 'broken';
-      await this.pool.query('UPDATE tv_channels SET health=$2, last_error=$3, checked_at=now(), updated_at=now() WHERE id=$1',
-        [c.id, health, r.ok ? null : (r.error || 'Erreur inconnue')]);
-      summary.checked++; summary[health] = (summary[health] || 0) + 1;
+  async checkAllChannelHealth(opts = {}) {
+    const { budgetMs = 7000, concurrency = 8 } = opts;
+    const started = Date.now();
+    let items;
+    if (Array.isArray(opts.ids) && opts.ids.length) {
+      const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE id = ANY($1::text[])', [opts.ids]);
+      items = rows.map((r) => PgStore.pgChannel(r));
+    } else {
+      items = await this.listChannels({ includeInactive: true });
+      const off = Math.max(0, Number(opts.offset) || 0);
+      items = opts.limit ? items.slice(off, off + Math.max(1, Number(opts.limit) || 1)) : items.slice(off);
     }
+    const cnt = await this.pool.query('SELECT COUNT(*)::int AS n FROM tv_channels');
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0, remaining: 0, total: Number(cnt.rows[0]?.n) || items.length };
+    let i = 0;
+    const worker = async () => {
+      while (i < items.length) {
+        if (Date.now() - started > budgetMs) { summary.remaining = items.length - i; return; }
+        const c = items[i++];
+        const r = await probeHealthUrl(c.playUrl);
+        const health = r.ok ? 'working' : 'broken';
+        await this.pool.query('UPDATE tv_channels SET health=$2, last_error=$3, checked_at=now(), updated_at=now() WHERE id=$1',
+          [c.id, health, r.ok ? null : (r.error || 'Erreur inconnue')]);
+        summary.checked++; summary[health] = (summary[health] || 0) + 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, items.length)) }, () => worker()));
     return summary;
   }
   /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */

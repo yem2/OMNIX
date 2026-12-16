@@ -13,7 +13,13 @@
 //
 // Sécurité : un seul endpoint /proxy?u=<url>. Toute URL est résolue UNE fois, l'IP doit
 // être publique (anti-SSRF / anti-DNS-rebinding), les redirections sont suivies (max 4),
-// et le corps est streamé tel quel. CORS ouvert (c'est un relais de médias que VOUS exposez).
+// et le corps est streamé tel quel.
+//   - CORS : liste blanche d'origines (RELAY_ALLOWED_ORIGINS, séparée par des virgules).
+//     Défaut : https://omnix-web-chi.vercel.app. Les requêtes sans en-tête Origin
+//     (lecteurs natifs, <video>, curl) restent servies sans en-tête CORS.
+//   - Limite de débit par IP (RELAY_RATE_PER_MIN, défaut 300 req/min) -> 429.
+//   - Les playlists M3U8 relues en mémoire sont plafonnées (RELAY_MAX_PLAYLIST_BYTES,
+//     défaut 2 Mo) pour éviter qu'un amont malveillant épuise la RAM.
 
 import http from 'node:http';
 import https from 'node:https';
@@ -24,6 +30,10 @@ import { URL } from 'node:url';
 const PORT = Number(process.env.PORT || 3001);
 const CONNECT_TIMEOUT = 20000;
 const MAX_REDIRECTS = 4;
+const MAX_PLAYLIST_BYTES = Number(process.env.RELAY_MAX_PLAYLIST_BYTES || 2 * 1024 * 1024);
+const RATE_PER_MIN = Number(process.env.RELAY_RATE_PER_MIN || 300);
+const ALLOWED_ORIGINS = (process.env.RELAY_ALLOWED_ORIGINS || 'https://omnix-web-chi.vercel.app')
+  .split(',').map((x) => x.trim()).filter(Boolean);
 
 // --- Anti-SSRF (identique à src/lib/ssrf.ts) ---------------------------------
 function privateV4(a) {
@@ -94,9 +104,34 @@ function rewrite(text, base) {
   }).join('\n');
 }
 
-const ACAO = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Range, Authorization' };
+/** En-têtes CORS pour cette requête : seulement si l'origine est dans la liste blanche. */
+function corsFor(req) {
+  const origin = req.headers.origin;
+  const ok = !!origin && ALLOWED_ORIGINS.includes(origin);
+  const h = { 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Range, Authorization' };
+  if (ok) { h['Access-Control-Allow-Origin'] = origin; h['Vary'] = 'Origin'; }
+  else if (!origin) h['Access-Control-Allow-Origin'] = '*'; // lecteurs natifs sans Origin
+  return h;
+}
+
+// Limiteur simple par IP (fenêtre glissante d'une minute).
+const hits = new Map();
+function rateLimited(ip) {
+  const now = Date.now();
+  let e = hits.get(ip);
+  if (!e || now - e.t > 60000) { e = { t: now, n: 0 }; hits.set(ip, e); }
+  e.n++;
+  if (hits.size > 5000) hits.clear();
+  return e.n > RATE_PER_MIN;
+}
 
 const server = http.createServer(async (req, res) => {
+  const ACAO = corsFor(req);
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (req.method !== 'OPTIONS' && rateLimited(ip)) {
+    res.writeHead(429, { ...ACAO, 'Retry-After': '60' }).end('too many requests');
+    return;
+  }
   if (req.method === 'OPTIONS') { res.writeHead(204, ACAO); return res.end(); }
   try {
     const u = new URL(req.url, 'http://localhost');
@@ -130,8 +165,12 @@ const server = http.createServer(async (req, res) => {
     const ct = (out.headers['content-type'] || '').toLowerCase();
     const isM3u8 = /mpegurl/.test(ct) || /\.m3u8?(\?|$)/i.test(finalUrl.pathname + finalUrl.search);
     if (isM3u8) {
-      let text = '';
-      for await (const c of out) text += c;
+      let text = ''; let bytes = 0;
+      for await (const c of out) {
+        bytes += c.length;
+        if (bytes > MAX_PLAYLIST_BYTES) { try { out.destroy(); } catch {} res.writeHead(502, ACAO).end('playlist too large'); return; }
+        text += c;
+      }
       const body = text.trimStart().startsWith('#EXTM3U') ? rewrite(text, finalUrl.toString()) : text;
       res.writeHead(200, { ...ACAO, 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
       return res.end(body);

@@ -11,6 +11,7 @@
 
 import http from 'node:http';
 import { routeApi, ApiError } from './router.mjs';
+import { resolveIdentity } from './identity.mjs';
 
 const PORT = Number(process.env.PORT || 4000);
 
@@ -18,6 +19,19 @@ function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body ?? null));
 }
+
+// CORS : liste blanche (ALLOWED_ORIGINS, séparée par des virgules). Par défaut, aucune
+// origine tierce n'est autorisée : seul le même hôte / les appels sans Origin passent.
+const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+function corsOrigin(origin) {
+  if (!origin) return null;
+  if (ALLOWED.length === 0) return null;
+  return ALLOWED.includes(origin) || ALLOWED.includes('*') ? origin : null;
+}
+
+// Mode « en-têtes de confiance » (X-User-Id) : uniquement si explicitement activé pour
+// le développement local. En production, l'identité doit venir du jeton Bearer vérifié.
+const TRUST_HEADER = process.env.OMNIX_TRUST_USER_HEADER === '1';
 function readRaw(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -28,19 +42,29 @@ function readRaw(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', '*');
-  res.setHeader('Access-Control-Allow-Methods', '*');
+  const origin = corsOrigin(req.headers.origin);
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Lang');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname.replace(/\/+$/, '');
   const method = req.method.toUpperCase();
   const query = Object.fromEntries(url.searchParams.entries());
+  // Identité : vérifiée auprès de l'API d'origine avec le jeton Bearer. Les en-têtes
+  // X-User-Id ne sont acceptés qu'en mode développement explicite (OMNIX_TRUST_USER_HEADER=1).
+  const fakeReq = { headers: { get: (k) => req.headers[k.toLowerCase()] ?? null } };
+  const who = TRUST_HEADER
+    ? { uid: req.headers['x-user-id'], name: req.headers['x-user-name'], avatar: req.headers['x-user-avatar'] }
+    : await resolveIdentity(fakeReq);
   const ctx = {
     query,
-    uid: req.headers['x-user-id'],
-    name: req.headers['x-user-name'],
-    avatar: req.headers['x-user-avatar'],
+    uid: who.uid,
+    name: who.name,
+    avatar: who.avatar,
     contentType: req.headers['content-type'] || '',
     async text() { return (await readRaw(req)).toString('utf8'); },
     async raw() { return readRaw(req); },

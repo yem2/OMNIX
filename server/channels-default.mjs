@@ -128,7 +128,7 @@ export const DEFAULT_CHANNELS = [
   { name: 'LN24 (Afrique du Sud)', group: 'Info', playUrl: 'https://cdnstack.internetmultimediaonline.org/ln24/ln24.stream/playlist.m3u8', logo: 'https://i.imgur.com/1EkZRwn.png', sort: 96 },
   { name: 'SABC News', group: 'Info', playUrl: 'https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/master.m3u8', logo: 'https://i.imgur.com/liLta8j.png', sort: 97 },
   { name: 'Silverbird News 24', group: 'Info', playUrl: 'https://tc1-atunwadigital.streamguys1.com/silverbird/silverbirdtv/playlist.m3u8', logo: 'https://i.imgur.com/9jcV9oG.png', sort: 98 },
-  { name: 'G-eye TV', group: 'Afrique', playUrl: 'https://online.geyetv.com/hls/stream.m3u8', logo: null, sort: 99 },
+  { name: 'G-eye TV', group: 'Afrique', playUrl: 'https://online.geyetv.com/hls/stream.m3u8', logo: 'https://raw.githubusercontent.com/localcodetech/geyetv/main/public/images/geyetv.png', sort: 99 },
   { name: 'Faith Africa', group: 'Afrique', playUrl: 'https://faithnow-hls.secdn.net/faithnow-holland-channel/play/FaithAfrica.smil/playlist.m3u8', logo: 'https://i.imgur.com/yAZE7aU.png', sort: 100 },
   { name: 'PPP TV (Kenya)', group: 'Afrique', playUrl: 'https://video.pppfan.com/hls/master.m3u8', logo: 'https://i.imgur.com/m0Qdisc.png', sort: 101 },
   { name: 'BOK TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://livestream2.bokradio.co.za/hls/Bok5c.m3u8', logo: 'https://i.imgur.com/mcNjuuO.png', sort: 102 },
@@ -193,7 +193,7 @@ export const DEFAULT_CHANNELS = [
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 8;
+export const CATALOG_VERSION = 9;
 // Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
 // identifiées par leur playUrl (idempotent).
 export const CATALOG_RENAMES = [
