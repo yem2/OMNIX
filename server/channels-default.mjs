@@ -114,13 +114,39 @@ export const DEFAULT_CHANNELS = [
   { name: 'Ivoire Channel', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8244/8244/playlist.m3u8', logo: null, sort: 84 },
   { name: '7 Info', group: 'Afrique', playUrl: 'https://stream.7info.net/live/7info/index.m3u8', logo: null, sort: 85 },
   { name: 'GMS TV (Sénégal)', group: 'Afrique', playUrl: 'https://acasmedia6.acangroup.org/gmstv/gmstv_output/playlist.m3u8', logo: null, sort: 86 },
+
+  // --- Afrique anglophone (flux HLS publiés par les diffuseurs) ---
+  { name: 'News Central (Nigeria)', group: 'Afrique', playUrl: 'https://wf.newscentral.ng:8443/hls/stream.m3u8', logo: null, sort: 87 },
+  { name: 'Wazobia Max TV', group: 'Afrique', playUrl: 'https://wazobia.live:8333/channel/wmax.m3u8', logo: null, sort: 88 },
+  { name: 'TV3 (Ghana)', group: 'Afrique', playUrl: 'https://cdn.adesaplus.com/TV3/index.m3u8', logo: null, sort: 89 },
+  { name: 'Adinkra TV', group: 'Afrique', playUrl: 'https://59d39900ebfb8.streamlock.net/adinkratvny/adinkratvny/playlist.m3u8', logo: null, sort: 90 },
+  { name: 'AP TV (Ghana)', group: 'Afrique', playUrl: 'https://59nyqg8elwap-hls-live.5centscdn.com/APTV/85c20905211659d143febd7c32592ee0.sdp/playlist.m3u8', logo: null, sort: 91 },
+  { name: 'K24 (Kenya)', group: 'Afrique', playUrl: 'https://livecdn.premiumfree.tv/afxpstr/K24Backup/index.m3u8', logo: null, sort: 92 },
+  { name: 'Akili Kids! (Kenya)', group: 'Jeunesse', playUrl: 'https://m6.livecdn.io/akilikids.co.ke/akilikids.smil/playlist.m3u8', logo: null, sort: 93 },
+  { name: 'Kameme TV (Kenya)', group: 'Afrique', playUrl: 'https://kamemetv.co.ke/hls/ktv.m3u8', logo: null, sort: 94 },
+  { name: 'WildEarth', group: 'Documentaire', playUrl: 'https://cdn-ue1-prod.tsv2.amagi.tv/linear/amg01290-wildearth-oando/playlist.m3u8', logo: null, sort: 95 },
+  { name: 'LN24 (Afrique du Sud)', group: 'Info', playUrl: 'https://cdnstack.internetmultimediaonline.org/ln24/ln24.stream/playlist.m3u8', logo: null, sort: 96 },
+  { name: 'SABC News', group: 'Info', playUrl: 'https://sabconetanw.cdn.mangomolo.com/news/smil:news.stream.smil/master.m3u8', logo: null, sort: 97 },
+  { name: 'Silverbird News 24', group: 'Info', playUrl: 'https://tc1-atunwadigital.streamguys1.com/silverbird/silverbirdtv/playlist.m3u8', logo: null, sort: 98 },
+  { name: 'G-eye TV', group: 'Afrique', playUrl: 'https://online.geyetv.com/hls/stream.m3u8', logo: null, sort: 99 },
+  { name: 'Faith Africa', group: 'Afrique', playUrl: 'https://faithnow-hls.secdn.net/faithnow-holland-channel/play/FaithAfrica.smil/playlist.m3u8', logo: null, sort: 100 },
+  { name: 'PPP TV (Kenya)', group: 'Afrique', playUrl: 'https://video.pppfan.com/hls/master.m3u8', logo: null, sort: 101 },
+  { name: 'BOK TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://livestream2.bokradio.co.za/hls/Bok5c.m3u8', logo: null, sort: 102 },
+  { name: 'Homebase TV', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_022/Stream/playlist.m3u8', logo: null, sort: 103 },
+  { name: 'Hope Channel Africa', group: 'Afrique', playUrl: 'https://jstre.am/live/jsl:i1onRBELcGV.m3u8', logo: null, sort: 104 },
+  { name: 'Superscreen TV (Nigeria)', group: 'Afrique', playUrl: 'https://video1.getstreamhosting.com:1936/8398/8398/playlist.m3u8', logo: null, sort: 105 },
+  { name: 'Morning Cloud TV', group: 'Afrique', playUrl: 'https://livecdn.live247stream.com/mc/tv/playlist.m3u8', logo: null, sort: 106 },
+
+  // --- Info internationale (anglais, flux officiels) ---
+  { name: 'TRT World', group: 'Info', playUrl: 'https://tv-trtworld.medya.trt.com.tr/master.m3u8', logo: null, sort: 107 },
+  { name: 'CBS News 24/7', group: 'Info', playUrl: 'https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8', logo: null, sort: 108 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 export const CATALOG_URL_FIXES = [
   // France 24 : l'ancien master static.france24.com renvoyait vers un hôte Akamai mort.
   { from: 'https://static.france24.com/live/F24_FR_LO_HLS/live_web.m3u8', to: 'https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_2300.m3u8' },
