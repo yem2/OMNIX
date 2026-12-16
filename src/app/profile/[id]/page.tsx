@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Avatar from '@/components/Avatar';
+import Icon from '@/components/Icons';
 import PostCard from '@/components/PostCard';
 import { api, fullName, list, media } from '@/lib/api';
 import { useAuth, useRequireAuth } from '@/lib/auth';
@@ -19,6 +20,9 @@ export default function Profile() {
     api<any>(E.userPosts(uid)).then((r) => setPosts(list<Post>(r))).catch(() => {});
   }, [uid]);
   const toggle = async () => { const n = !fol; setFol(n); try { await api(E.follow(uid!), { method: n ? 'POST' : 'DELETE' }); } catch { setFol(!n); } };
+  const startConv = async (uid: string) => {
+    try { const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [uid] } }); const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id; if (cid) router.push(`/messages/${cid}`); } catch (e: any) { setErr(e.message); }
+  };;
   if (err) return <p className="err muted">{err}</p>;
   if (!u) return <p className="muted">Chargement…</p>;
   return (
@@ -30,7 +34,10 @@ export default function Profile() {
         {u.bio && <p>{u.bio}</p>}
         <small className="row" style={{ gap: 16 }}><span><b>{u.followersCount ?? 0}</b> abonnés</span><span><b>{u.followingCount ?? 0}</b> abonnements</span></small>
         {mine ? <div className="row"><Link className="btn ghost" href="/settings">⚙️ Paramètres</Link><button className="btn ghost" onClick={async () => { await logout(); router.replace('/login'); }}>Se déconnecter</button></div>
-          : <button className={fol ? 'btn ghost' : 'btn'} onClick={toggle}>{fol ? 'Abonné' : 'Suivre'}</button>}
+          : <div className="row" style={{ gap: 8 }}>
+            <button className={fol ? 'btn ghost' : 'btn'} onClick={toggle}>{fol ? 'Abonné' : 'Suivre'}</button>
+            <button className="btn ghost" onClick={() => startConv(uid!)}><Icon n="chat" size={18} /> Message</button>
+          </div>}
       </div>
       {posts.map((p) => <PostCard key={p.id} post={p} />)}
     </>

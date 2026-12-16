@@ -13,6 +13,7 @@ import { reportItem } from './report';
 
 export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: (id: string) => void }) {
   const { user } = useAuth();
+  const reelId = (post as any).__reelId as string | undefined; // présent si c'est un Reel fusionné dans le fil Vidéo
   const [liked, setLiked] = useState(!!post.likedByMe);
   const [n, setN] = useState(post.likeCount ?? 0);
   const [saved, setSaved] = useState(!!post.savedByMe);
@@ -25,14 +26,15 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
   }, [menu]);
   const like = async () => {
     const next = !liked; setLiked(next); setN((c) => Math.max(0, c + (next ? 1 : -1)));
-    try { const r = await api<any>(E.postLike(post.id), { method: next ? 'POST' : 'DELETE' }); if (typeof r?.likeCount === 'number') setN(r.likeCount); }
+    try { const ep = reelId ? E.reelLike(reelId) : E.postLike(post.id); const r = await api<any>(ep, { method: next ? 'POST' : 'DELETE' }); if (typeof r?.likeCount === 'number') setN(r.likeCount); }
     catch { setLiked(!next); setN((c) => Math.max(0, c + (next ? -1 : 1))); }
   };
   const save = async () => {
     const next = !saved; setSaved(next); setMenu(false);
-    try { await api(E.postSave(post.id), { method: next ? 'POST' : 'DELETE' }); } catch { setSaved(!next); }
+    try { const ep = reelId ? E.reelSave(reelId) : E.postSave(post.id); await api(ep, { method: next ? 'POST' : 'DELETE' }); } catch { setSaved(!next); }
   };
   const del = async () => {
+    if (reelId) return; // les Reels ne se suppriment pas depuis le fil
     setMenu(false); if (!confirm('Supprimer cette publication ?')) return;
     try { await api(E.post(post.id), { method: 'DELETE' }); setGone(true); onDeleted?.(post.id); } catch (e: any) { alert(e.message); }
   };
@@ -55,7 +57,7 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
             <button onClick={save}>{saved ? 'Retirer des enregistrés' : 'Enregistrer'}</button>
             <button onClick={share}>Partager</button>
             {post.content && <button onClick={copy}>Copier le texte</button>}
-            {mine ? <button onClick={del}>Supprimer</button> : <button onClick={() => { setMenu(false); reportItem('post', post.id); }}>Signaler</button>}
+            {mine ? <button onClick={del}>Supprimer</button> : <button onClick={() => { setMenu(false); reportItem(reelId ? 'reel' : 'post', reelId ?? post.id); }}>Signaler</button>}
           </div>}
         </div>
       </div>
@@ -68,10 +70,10 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
       </div>
       <div className="bar2">
         <button className={liked ? 'on' : ''} onClick={like}><Icon n="like" size={20} /> J’aime</button>
-        <button className={open ? 'on' : ''} onClick={() => setOpen((o) => !o)}><Icon n="comment" size={20} /> Commenter</button>
+        {!reelId && <button className={open ? 'on' : ''} onClick={() => setOpen((o) => !o)}><Icon n="comment" size={20} /> Commenter</button>}
         <button className={saved ? 'on' : ''} onClick={save}><Icon n="bookmark" size={20} /> {saved ? 'Enregistré' : 'Enregistrer'}</button>
       </div>
-      {open && <Comments kind="post" id={post.id} onCount={setNc} />}
+      {open && !reelId && <Comments kind="post" id={post.id} onCount={setNc} />}
     </article>
   );
 }
