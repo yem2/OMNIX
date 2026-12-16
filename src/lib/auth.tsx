@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, session } from './api';
+import { api, session, setCurrentUser } from './api';
 import { E } from './endpoints';
 import type { User } from './types';
 
@@ -33,6 +33,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => { reload(); }, [reload]);
   const finish = async (r: any) => { session.save(r.accessToken, r.refreshToken); if (r.user) setUser(r.user); else await reload(); };
+  useEffect(() => { setCurrentUser(user); }, [user]);
   const login = async (email: string, password: string) => {
     const r = await api<any>(E.login, { body: { email, password } });
     if (r.mfaRequired) return { mfaToken: r.mfaToken as string };

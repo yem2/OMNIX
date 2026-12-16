@@ -10,13 +10,13 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import type { Post } from '@/lib/types';
 
-// Onglets de l'accueil (doublons fusionnés) : Accueil · Vidéo (vidéos + Réels) · En direct · Photo
+// Filtres de l'accueil : on garde Accueil + En direct (les flux vidéo/photo sont déjà
+// présents dans le fil Accueil, comme sur Facebook). Les clés 'video'/'photo' restent
+// gérées par le code (branchées mais non proposées en onglet) pour ne rien casser.
 type Cat = '' | 'video' | 'live' | 'photo';
 const SCOPES: { key: Cat; label: string }[] = [
   { key: '', label: 'Accueil' },
-  { key: 'video', label: 'Vidéo' },
   { key: 'live', label: 'En direct' },
-  { key: 'photo', label: 'Photo' },
 ];
 
 const isLive = (p: Post): boolean => { const a = p as any; return a.live === true || a.isLive === true || a.type === 'LIVE' || (typeof a.category === 'string' && /live/i.test(a.category)) || (typeof p.videoUrl === 'string' && /live/i.test(p.videoUrl)); };
@@ -155,8 +155,6 @@ export default function Feed() {
       <section className="card compose">
         <div className="row"><img className="mini" src="/icon-192" alt="" /><Link href="/create" className="pill">Quoi de neuf ?</Link><Link href="/create" className="sendb" aria-label="Publier"><Icon n="send" size={20} /></Link></div>
         <div className="shortcuts">
-          <Link href="/create" className="c-photo"><Icon n="photo" size={18} /> Photo</Link>
-          <Link href="/create" className="c-video"><Icon n="video" size={18} /> Vidéo</Link>
           <Link href="/create#reel" className="c-reel"><Icon n="reel" size={18} /> Reels</Link>
           <Link href="/create" className="c-mood"><Icon n="smile" size={18} /> Humeur</Link>
         </div>

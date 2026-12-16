@@ -7,7 +7,7 @@ import { fullName } from '@/lib/api';
 import { useAuth, useRequireAuth } from '@/lib/auth';
 import { BRAND } from '@/lib/brand';
 
-const L = [['/profile/me', 'user', 'Mon profil'], ['/notifications', 'bell', 'Notifications'], ['/saved', 'bookmark', 'Enregistrés et aimés'], ['/activity', 'eye', 'Activité et visiteurs'], ['/iptv', 'tv', 'TV en direct'], ['/messages', 'chat', 'Messages'], ['/certification', 'crown', 'Certification'], ['/support', 'help', 'Support'], ['/settings', 'gear', 'Paramètres']];
+const L = [['/profile/me', 'user', 'Mon profil'], ['/notifications', 'bell', 'Notifications'], ['/ai', 'spark', 'OMNIX AI — assistant'], ['/admin', 'shield', 'Super Admin'], ['/saved', 'bookmark', 'Enregistrés et aimés'], ['/activity', 'eye', 'Activité et visiteurs'], ['/iptv', 'tv', 'TV en direct'], ['/messages', 'chat', 'Messages'], ['/certification', 'crown', 'Certification'], ['/support', 'help', 'Support'], ['/settings', 'gear', 'Paramètres']];
 
 export default function More() {
   const { user } = useRequireAuth(); const { logout } = useAuth(); const router = useRouter();

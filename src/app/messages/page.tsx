@@ -47,7 +47,7 @@ function NewMessage({ me, onClose }: { me: User; onClose: () => void }) {
   const open = async (u: User) => {
     setErr('');
     try {
-      const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [u.id] } });
+      const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [u.id], members: [{ id: u.id, firstName: u.firstName, lastName: u.lastName, username: u.username, avatarUrl: u.avatarUrl }] } });
       const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id;
       if (cid) router.push(`/messages/${cid}`); else setErr('Conversation introuvable');
     } catch (e: any) { setErr(e.message); }

@@ -16,16 +16,16 @@ const tabs = [
   { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/messages', label: 'Messages', icon: 'chat' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
-// Ordinateur : barre latérale gauche
+// Ordinateur : barre latérale gauche (Explorer retiré : le fil Accueil + En direct suffisent)
 const SIDE = [
-  { href: '/', label: 'Accueil', icon: 'home' }, { href: '/explore', label: 'Explorer', icon: 'compass' },
+  { href: '/', label: 'Accueil', icon: 'home' },
   { href: '/reels', label: 'Reels', icon: 'reel' }, { href: '/iptv', label: 'TV', icon: 'tv' },
   { href: '/messages', label: 'Messages', icon: 'chat' }, { href: '/notifications', label: 'Notifications', icon: 'bell' },
-  { href: '/create#story', label: 'Créer une story', icon: 'plus' }, { href: '/profile/me', label: 'Profil', icon: 'user' },
+  { href: '/ai', label: 'OMNIX AI', icon: 'spark' }, { href: '/admin', label: 'Super Admin', icon: 'shield' }, { href: '/create#story', label: 'Créer une story', icon: 'plus' }, { href: '/profile/me', label: 'Profil', icon: 'user' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
 const PILLS = [
-  { href: '/', label: 'Accueil', icon: 'home' }, { href: '/explore', label: 'Explorer', icon: 'compass' },
+  { href: '/', label: 'Accueil', icon: 'home' },
   { href: '/reels', label: 'Reels', icon: 'reel' }, { href: '/messages', label: 'Messages', icon: 'chat' },
 ];
 const refresh = () => window.dispatchEvent(new Event('omnix:refresh'));

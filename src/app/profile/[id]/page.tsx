@@ -23,7 +23,7 @@ export default function Profile() {
   }, [uid]);
   const toggle = async () => { const n = !fol; setFol(n); try { await api(E.follow(uid!), { method: n ? 'POST' : 'DELETE' }); } catch { setFol(!n); } };
   const startConv = async (uid: string) => {
-    try { const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [uid] } }); const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id; if (cid) router.push(`/messages/${cid}`); } catch (e: any) { setErr(e.message); }
+    try { const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [uid], members: [{ id: u?.id, firstName: u?.firstName, lastName: u?.lastName, username: u?.username, avatarUrl: u?.avatarUrl }] } }); const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id; if (cid) router.push(`/messages/${cid}`); } catch (e: any) { setErr(e.message); }
   };;
   if (err) return <p className="err muted">{err}</p>;
   if (!u) return <p className="muted">Chargement…</p>;

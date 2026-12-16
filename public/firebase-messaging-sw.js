@@ -7,8 +7,8 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-com
 
 firebase.initializeApp({
   apiKey: 'AIzaSyBrsRUatZdPqZGMC1gY5xhRWszQrZWSO-g',
-  projectId: 'uniespace-6ee1d',
-  storageBucket: 'uniespace-6ee1d.firebasestorage.app',
+  projectId: 'omnix-app',
+  storageBucket: 'omnix-app.firebasestorage.app',
   messagingSenderId: '878126334474',
   appId: '1:878126334474:android:9cfd0b45a589c9151595f3',
 });

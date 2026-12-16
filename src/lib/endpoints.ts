@@ -57,4 +57,7 @@ export const E = {
   certStatus: 'users/me/certification-status', certRequest: 'users/me/certification-request',
   supportOpen: 'support/thread/open', supportMessages: 'support/thread/messages', supportAttachment: 'support/thread/attachment',
   notifRead: (id: string) => `notifications/${id}/read`,
+  // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
+  adminStats: 'admin/stats', adminUsers: 'admin/users',
+  adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };

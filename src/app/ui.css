@@ -1,4 +1,4 @@
-/* ===== OMNIX – interface façon « Uniespace PC » : barre latérale, fil central, colonne de droite ===== */
+/* ===== OMNIX – interface façon « PC » : barre latérale, fil central, colonne de droite ===== */
 :root{--bg:#f6f4fd;--card:#fff;--line:#ebe7f6;--field:#f1eff9;--txt:#14112b;--mut:#7a7694;--a:#6a35f0;--hov:#eeebf9;--grad:linear-gradient(90deg,#9b2cf0,#4f35f2);--sh:0 2px 14px rgba(76,48,160,.07);--side:196px;--railw:262px;--font:'Poppins','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}
 @media(min-width:1280px){:root{--side:236px;--railw:320px}}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
@@ -111,4 +111,12 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 .urow small{font-size:10.5px}
 .fbtn{flex:none;height:32px;padding:0 16px;border:0;border-radius:16px;background:var(--grad);color:#fff;font-size:12px;font-weight:700;cursor:pointer}
 .fbtn.done{background:var(--hov);color:var(--txt);cursor:default}
+}
+
+/* super-admin : empile la colonne latérale sous les utilisateurs sur petit écran */
+@media(max-width:860px){ .admin-grid{grid-template-columns:1fr!important} }
+
+/* page OMNIX AI : garde la zone de saisie collée en bas sans déborder */
+@media(max-width:560px){
+  .ai-input input{font-size:16px}
 }
