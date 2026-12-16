@@ -381,13 +381,42 @@ class PgStore {
   }
   /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */
   async ensureSeeded(defaults = [], { force = false } = {}) {
-    const flag = await this.pool.query("SELECT value FROM settings WHERE key='channels_seeded'");
-    if (!force && flag.rows[0]?.value) return 0;
-    const cnt = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
-    let added = 0;
-    if (Number(cnt.rows[0]?.n) === 0) added = await this.bulkCreateChannels(defaults);
-    await this.pool.query("INSERT INTO settings (key, value) VALUES ('channels_seeded', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(true)]);
-    return added;
+    // Verrou consultatif + claim atomique du drapeau : deux lambdas qui démarrent en
+    // même temps ne peuvent pas semer deux fois (INSERT ... ON CONFLICT DO NOTHING
+    // affecte 1 ligne au seul gagnant).
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('omnix_channels_seed'))");
+      const claimed = await client.query(
+        "INSERT INTO settings (key, value) VALUES ('channels_seeded', $1) ON CONFLICT (key) DO UPDATE SET value=$1 WHERE settings.value IS DISTINCT FROM $1 RETURNING key",
+        [JSON.stringify(true)]
+      );
+      const win = force || claimed.rowCount > 0;
+      let added = 0;
+      if (win) {
+        const cnt = await client.query('SELECT COUNT(*) AS n FROM tv_channels');
+        if (Number(cnt.rows[0]?.n) === 0) {
+          const seen = new Set();
+          for (const it of defaults) {
+            if (!it || !it.playUrl || seen.has(it.playUrl)) continue;
+            seen.add(it.playUrl);
+            await client.query(
+              'INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+              [randomUUID(), it.name, it.group || 'Autres', it.logo || null, it.playUrl, it.active !== false, Number(it.sort) || 0]
+            );
+            added++;
+          }
+        }
+      }
+      await client.query('COMMIT');
+      return added;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   async stats() {
