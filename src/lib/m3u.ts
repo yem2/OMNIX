@@ -1,4 +1,4 @@
-export interface Channel { name: string; url: string; logo?: string | null; group?: string; owner?: boolean }
+export interface Channel { id?: string; name: string; url: string; logo?: string | null; group?: string; owner?: boolean; ownerId?: string | null }
 /** Parse une playlist M3U / M3U8 (#EXTINF). Seules les URL http(s) sont conservées. */
 export function parseM3U(text: string): Channel[] {
   const out: Channel[] = []; let cur: Partial<Channel> | null = null;

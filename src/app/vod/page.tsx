@@ -36,10 +36,10 @@ export default function Vod() {
   useEffect(() => { try { setAdultOk(localStorage.getItem('omnix.vod18') === '1'); } catch {} }, []);
   useEffect(() => {
     if (!user) return;
-    api<any>(E.vodItems)
+    api<any>(E.vodItems, { query: adultOk ? { adult: '1' } : undefined })
       .then((r) => { setItems(Array.isArray(r?.items) ? r.items : []); setCats(Array.isArray(r?.categories) ? r.categories : []); })
       .catch((e: any) => { setItems([]); setErr('Catalogue VOD indisponible : ' + (e?.message || 'erreur')); });
-  }, [user]);
+  }, [user, adultOk]);
 
   const isAdult = (it: Item) => it.ageGated || /18\+\s*$/.test(it.category || '');
   const visible = useMemo(() => (items || []).filter((it) => !isAdult(it) || adultOk), [items, adultOk]);
@@ -56,7 +56,8 @@ export default function Vod() {
   const play = async (it: Item, episode?: number) => {
     setErr(''); setLoadingId(it.id);
     try {
-      const r = await api<any>(E.vodResolve(it.id), { body: episode !== undefined ? { episode } : {} });
+      const adult = it.ageGated || /18\+\s*$/.test(it.category || '');
+      const r = await api<any>(E.vodResolve(it.id), { body: { ...(episode !== undefined ? { episode } : {}), ...(adult ? { adultConfirmed: true } : {}) } });
       if (!r?.url) throw new Error('Aucune source lisible');
       setNow({ item: it, url: r.url, eps: Array.isArray(r.episodes) ? r.episodes : undefined, ep: r.episode || episode || 1 });
       setTimeout(() => wrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);

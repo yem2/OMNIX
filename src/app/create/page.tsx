@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
@@ -15,7 +15,15 @@ export default function Create() {
   const [storyBg, setStoryBg] = useState('#6a35f0');
   const STORY_BG = ['#6a35f0', '#ef2f4b', '#1d9bf0', '#25c06a', '#f59e0b', '#111111'];
   useEffect(() => { const h = location.hash.slice(1); if (h === 'story' || h === 'reel') setKind(h); }, []);
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : ''), [file]);
+  // Aperçu local du média : l'URL blob doit être révoquée (sinon fuite mémoire à chaque
+  // changement de fichier) — un useMemo ne s'en occupait jamais.
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!file) { setUrl(''); return; }
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
   const isVideo = !!file?.type.startsWith('video');
   const needsMedia = kind === 'reel'; // une story peut être un simple statut texte
 

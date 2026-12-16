@@ -98,7 +98,10 @@ export class MemoryStore {
   buildView(uid, c) {
     const participants = [...c.participants.entries()].filter(([, p]) => !p.left).map(([id]) => this.userView(id));
     const otherUser = c.is_group ? null : (participants.find((u) => u.id !== uid) || null);
-    const msgs = c.messages.filter((m) => !m.deleted);
+    // Un message éphémère expiré ne doit plus apparaître dans l'aperçu ni être compté.
+    const ephMs = (Number(c.ephemeral_seconds) || 0) * 1000;
+    const cut = ephMs > 0 ? Date.now() - ephMs : null;
+    const msgs = c.messages.filter((m) => !m.deleted && (!cut || !m.created_at || new Date(m.created_at).getTime() >= cut));
     const last = msgs[msgs.length - 1] || null;
     const me = c.participants.get(uid);
     const unread = last ? msgs.filter((m) => m.sender_id !== uid && (!me?.last_read_at || new Date(m.created_at) > new Date(me.last_read_at))).length : 0;
@@ -107,6 +110,7 @@ export class MemoryStore {
       otherUser, pinned: me?.pinned || false,
       lastMessage: last ? { content: last.content || '', senderId: last.sender_id, createdAt: last.created_at, attachmentMime: last.attachment_mime || null } : null,
       unreadCount: unread, updatedAt: c.updated_at,
+      ephemeralSeconds: Number(c.ephemeral_seconds) || 0,
     };
   }
   listConversations(uid, { archived = false } = {}) {
@@ -125,13 +129,15 @@ export class MemoryStore {
     if (!c) return null;
     const p = c.participants.get(uid);
     if (!p || p.left) return null;
-    const messages = c.messages.filter((m) => !m.deleted).map((m) => ({
+    const ephMs = (Number(c.ephemeral_seconds) || 0) * 1000;
+    const cutoff = ephMs > 0 ? Date.now() - ephMs : null;
+    const messages = c.messages.filter((m) => !m.deleted && (!cutoff || !m.created_at || new Date(m.created_at).getTime() >= cutoff)).map((m) => ({
       id: m.id, content: m.content, senderId: m.sender_id, sender: this.userView(m.sender_id),
       createdAt: m.created_at, attachmentUrl: m.attachment_url, attachmentMime: m.attachment_mime, replyToId: m.reply_to_id,
     }));
     return { conversation: this.buildView(uid, c), messages };
   }
-  sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime }) {
+  sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime, createdAt } = {}) {
     const c = this.convs.get(cid);
     if (!c) return null;
     const part = c.participants.get(uid);
@@ -139,16 +145,36 @@ export class MemoryStore {
     const m = {
       id: randomUUID(), conversation_id: cid, sender_id: uid, content: content || null,
       attachment_url: attachmentUrl || null, attachment_mime: attachmentMime || null,
-      reply_to_id: replyToId || null, created_at: new Date().toISOString(), deleted: false,
+      reply_to_id: replyToId || null, created_at: createdAt || new Date().toISOString(), deleted: false,
     };
-    c.messages.push(m); c.updated_at = m.created_at;
+    c.messages.push(m);
+    // Messages éphémères : on ne conserve que la fenêtre récente (ephemeral_seconds).
+    const eph = Number(c.ephemeral_seconds) || 0;
+    if (eph > 0) {
+      const cutoff = Date.now() - eph * 1000;
+      c.messages = c.messages.filter((x) => x.created_at && new Date(x.created_at).getTime() >= cutoff);
+    }
+    c.updated_at = m.created_at;
     return m;
   }
   markRead(uid, cid) { const c = this.convs.get(cid); const p = c?.participants.get(uid); if (p) p.last_read_at = new Date().toISOString(); }
   markUnread(uid, cid) { const c = this.convs.get(cid); const p = c?.participants.get(uid); if (p) p.last_read_at = null; }
   setPin(uid, cid, v) { const c = this.convs.get(cid); const p = c?.participants.get(uid); if (p) p.pinned = v; }
   setArchive(uid, cid, v) { const c = this.convs.get(cid); const p = c?.participants.get(uid); if (p) p.archived = v; }
-  setEphemeral(cid, s) { const c = this.convs.get(cid); if (c) c.ephemeral_seconds = s; }
+  setEphemeral(cid, s) {
+    const c = this.convs.get(cid); if (!c) return;
+    c.ephemeral_seconds = s;
+    this.pruneEphemeral(c); // réduit immédiatement la fenêtre si elle a été raccourcie
+  }
+  /** Supprime les messages sortis de la fenêtre éphémère (ephemeral_seconds). */
+  pruneEphemeral(c) {
+    const eph = Number(c?.ephemeral_seconds) || 0;
+    if (!(eph > 0)) return 0;
+    const cutoff = Date.now() - eph * 1000;
+    const before = c.messages.length;
+    c.messages = c.messages.filter((m) => !m.created_at || new Date(m.created_at).getTime() >= cutoff);
+    return before - c.messages.length;
+  }
   renameGroup(cid, name) { const c = this.convs.get(cid); if (c) c.name = name; }
   leaveGroup(uid, cid) { const c = this.convs.get(cid); const p = c?.participants.get(uid); if (p) p.left = true; }
   unreadCount(uid) {
@@ -157,7 +183,13 @@ export class MemoryStore {
       const p = c.participants.get(uid);
       if (!p || p.left || p.archived) continue;
       const r = p.last_read_at ? new Date(p.last_read_at) : null;
-      for (const m of c.messages) { if (m.deleted || m.sender_id === uid) continue; if (!r || new Date(m.created_at) > r) n++; }
+      const eph = (Number(c.ephemeral_seconds) || 0) * 1000;
+      const cut = eph > 0 ? Date.now() - eph : null;
+      for (const m of c.messages) {
+        if (m.deleted || m.sender_id === uid) continue;
+        if (cut && m.created_at && new Date(m.created_at).getTime() < cut) continue;
+        if (!r || new Date(m.created_at) > r) n++;
+      }
     }
     return n;
   }
@@ -673,7 +705,15 @@ class PgStore {
       };
     });
     const otherUser = c.is_group ? null : (participants.find((u) => u.id !== uid) || null);
-    const { rows: mr } = await this.pool.query('SELECT id, sender_id, content, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC', [c.id]);
+    // Aperçu et compteur non lus : uniquement les messages encore dans la fenêtre
+    // éphémère (sinon un message expiré restait affiché comme dernier message).
+    const ephSec = Number(c.ephemeral_seconds) || 0;
+    const { rows: mr } = await this.pool.query(
+      ephSec > 0
+        ? "SELECT id, sender_id, content, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false AND created_at >= now() - ($2 * interval '1 second') ORDER BY created_at ASC"
+        : 'SELECT id, sender_id, content, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC',
+      ephSec > 0 ? [c.id, ephSec] : [c.id]
+    );
     const msgs = mr;
     const last = msgs[msgs.length - 1] || null;
     const me = pr.find((p) => p.user_id === uid);
@@ -683,6 +723,7 @@ class PgStore {
       pinned: me?.pinned || false,
       lastMessage: last ? { content: last.content || '', senderId: last.sender_id, createdAt: last.created_at, attachmentMime: last.attachment_mime || null } : null,
       unreadCount: unread, updatedAt: c.updated_at,
+      ephemeralSeconds: Number(c.ephemeral_seconds) || 0,
     };
   }
   async listConversations(uid, { archived = false } = {}) {
@@ -698,19 +739,50 @@ class PgStore {
     const { rows } = await this.pool.query('SELECT c.* FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id WHERE c.id=$1 AND cp.user_id=$2 AND cp."left"=false', [cid, uid]);
     if (!rows[0]) return null;
     const c = rows[0];
-    const { rows: mr } = await this.pool.query('SELECT id, sender_id, content, attachment_url, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC', [cid]);
+    const eph = Number(c.ephemeral_seconds) || 0;
+    const { rows: mr } = await this.pool.query(
+      eph > 0
+        ? "SELECT id, sender_id, content, attachment_url, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false AND created_at >= now() - ($2 * interval '1 second') ORDER BY created_at ASC"
+        : 'SELECT id, sender_id, content, attachment_url, attachment_mime, created_at, reply_to_id FROM messages WHERE conversation_id=$1 AND deleted=false ORDER BY created_at ASC',
+      eph > 0 ? [cid, eph] : [cid]
+    );
     const messages = mr.map((m) => ({ id: m.id, content: m.content, senderId: m.sender_id, createdAt: m.created_at, attachmentUrl: m.attachment_url, attachmentMime: m.attachment_mime, replyToId: m.reply_to_id }));
     return { conversation: await this.buildView(uid, c), messages };
   }
-  async sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime }) {
+  async sendMessage(uid, cid, { content, replyToId, attachmentUrl, attachmentMime, createdAt } = {}) {
     if (!(await this.isParticipant(uid, cid))) throw new ApiError(403, 'Vous ne participez pas à cette conversation');
     const id = randomUUID();
+    if (createdAt) {
+      await this.pool.query(
+        'INSERT INTO messages (id, conversation_id, sender_id, content, attachment_url, attachment_mime, reply_to_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [id, cid, uid, content || null, attachmentUrl || null, attachmentMime || null, replyToId || null, createdAt]
+      );
+    } else {
+      await this.pool.query(
+        'INSERT INTO messages (id, conversation_id, sender_id, content, attachment_url, attachment_mime, reply_to_id) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [id, cid, uid, content || null, attachmentUrl || null, attachmentMime || null, replyToId || null]
+      );
+    }
+    // Messages éphémères : purge les messages sortis de la fenêtre.
     await this.pool.query(
-      'INSERT INTO messages (id, conversation_id, sender_id, content, attachment_url, attachment_mime, reply_to_id) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [id, cid, uid, content || null, attachmentUrl || null, attachmentMime || null, replyToId || null]
+      "DELETE FROM messages WHERE conversation_id=$1 AND created_at < now() - ((SELECT COALESCE(ephemeral_seconds,0) FROM conversations WHERE id=$1) * interval '1 second') AND (SELECT COALESCE(ephemeral_seconds,0) FROM conversations WHERE id=$1) > 0",
+      [cid]
     );
     await this.pool.query('UPDATE conversations SET updated_at=now() WHERE id=$1', [cid]);
     return { id };
+  }
+  /** Conversation individuelle entre deux utilisateurs (pour l'export de portabilité). */
+  async findDirectConversation(uid, otherId) {
+    if (!otherId || otherId === uid) return null;
+    const ids = [uid, otherId].sort();
+    const { rows } = await this.pool.query(
+      `SELECT c.id FROM conversations c
+       JOIN conversation_participants cp ON cp.conversation_id=c.id AND cp."left"=false
+       WHERE c.is_group=false AND cp.user_id = ANY($1::text[])
+       GROUP BY c.id HAVING COUNT(*) = 2 LIMIT 1`,
+      [ids]
+    );
+    return rows[0]?.id || null;
   }
   /** Vrai si l'utilisateur participe à la conversation (et ne l'a pas quittée). */
   async isParticipant(uid, cid) {
@@ -721,7 +793,15 @@ class PgStore {
   async markUnread(uid, cid) { await this.pool.query('UPDATE conversation_participants SET last_read_at=NULL WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
   async setPin(uid, cid, v) { await this.pool.query('UPDATE conversation_participants SET pinned=$3 WHERE conversation_id=$1 AND user_id=$2', [cid, uid, v]); }
   async setArchive(uid, cid, v) { await this.pool.query('UPDATE conversation_participants SET archived=$3 WHERE conversation_id=$1 AND user_id=$2', [cid, uid, v]); }
-  async setEphemeral(cid, s) { await this.pool.query('UPDATE conversations SET ephemeral_seconds=$2 WHERE id=$1', [cid, s]); }
+  async setEphemeral(cid, s) {
+    await this.pool.query('UPDATE conversations SET ephemeral_seconds=$2 WHERE id=$1', [cid, s]);
+    if (Number(s) > 0) {
+      await this.pool.query(
+        "DELETE FROM messages WHERE conversation_id=$1 AND created_at < now() - ($2 * interval '1 second')",
+        [cid, Number(s)]
+      );
+    }
+  }
   async renameGroup(cid, name) { await this.pool.query('UPDATE conversations SET name=$2 WHERE id=$1', [cid, name]); }
   async leaveGroup(uid, cid) { await this.pool.query('UPDATE conversation_participants SET "left"=true WHERE conversation_id=$1 AND user_id=$2', [cid, uid]); }
   async unreadCount(uid) {
@@ -729,7 +809,8 @@ class PgStore {
       `SELECT c.id, m.created_at, cp.last_read_at FROM conversations c
        JOIN conversation_participants cp ON cp.conversation_id=c.id
        JOIN messages m ON m.conversation_id=c.id AND m.deleted=false AND m.sender_id<>$1
-       WHERE cp.user_id=$1 AND cp."left"=false AND cp.archived=false`,
+       WHERE cp.user_id=$1 AND cp."left"=false AND cp.archived=false
+         AND (COALESCE(c.ephemeral_seconds,0) = 0 OR m.created_at >= now() - (c.ephemeral_seconds * interval '1 second'))`,
       [uid]
     );
     let n = 0;

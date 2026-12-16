@@ -28,8 +28,10 @@ export const session = {
 };
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
-// Identité de l'utilisateur courant, transmise au backend OMNIX auto-hébergé
-// (server/api.mjs) via en-têtes, pour faire le lien avec unie.space sans décoder le JWT.
+// Identité de l'utilisateur courant. Depuis le durcissement de /omnix/*, le serveur
+// ne fait plus confiance à ces en-têtes : il vérifie le jeton `Authorization: Bearer`
+// auprès de l'API d'origine (server/identity.mjs). Ils restent envoyés pour le serveur
+// autonome server/api.mjs en mode développement (OMNIX_TRUST_USER_HEADER=1).
 let CURRENT_UID: string | null = null;
 let CURRENT_NAME: string | null = null;
 let CURRENT_AVATAR: string | null = null;

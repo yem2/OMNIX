@@ -5,6 +5,18 @@ import { api, ago } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 
+// Les flux RSS datent en RFC 822 (« Tue, 16 Dec 2026 10:00:00 GMT »), les flux Atom en
+// ISO 8601 : on accepte les deux et on renvoie '' si la date est illisible.
+const agoNews = (d?: string | null) => {
+  if (!d) return '';
+  const t = Date.parse(d);
+  if (!Number.isFinite(t)) return '';
+  const diff = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (diff < 1) return 'à l’instant';
+  if (diff < 60) return `il y a ${diff} min`;
+  const h = Math.round(diff / 60); if (h < 24) return `il y a ${h} h`;
+  const j = Math.round(h / 24); return `il y a ${j} j`;
+};
 type Item = { id: string; titre: string; resume?: string; source: string; rubrique: string; url: string; image?: string | null; publie?: string | null };
 type Src = { id: string; nom: string; rubrique: string };
 
@@ -56,7 +68,7 @@ export default function News() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <b style={{ fontSize: 14, display: 'block', lineHeight: 1.3 }}>{it.titre}</b>
               {it.resume && <small className="muted" style={{ display: 'block', marginTop: 2 }}>{it.resume.slice(0, 220)}{it.resume.length > 220 ? '…' : ''}</small>}
-              <small className="muted" style={{ fontSize: 11 }}>{it.source} · {it.rubrique}{it.publie ? ` · ${ago(it.publie)}` : ''}</small>
+              <small className="muted" style={{ fontSize: 11 }}>{it.source} · {it.rubrique}{it.publie ? ` · ${agoNews(it.publie)}` : ''}</small>
             </div>
           </a>
         ))}

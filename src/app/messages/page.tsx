@@ -21,7 +21,10 @@ function NewGroup({ me, onClose, onDone }: { me: User; onClose: () => void; onDo
   }, [q, me.id]);
   const create = async () => {
     setErr('');
-    try { await api(E.newGroup, { body: { name: name.trim(), memberIds: sel.map((u) => u.id) } }); onDone(); } catch (e: any) { setErr(e.message); }
+    // Les profils des membres sont transmis pour que chacun s'affiche avec son nom
+    // (et pas « Utilisateur ») chez les autres participants.
+    const members = sel.map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, username: u.username, avatarUrl: u.avatarUrl }));
+    try { await api(E.newGroup, { body: { name: name.trim(), memberIds: sel.map((u) => u.id), members } }); onDone(); } catch (e: any) { setErr(e.message); }
   };
   return (
     <div className="modal" onClick={onClose}><div onClick={(e) => e.stopPropagation()}>

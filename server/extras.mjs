@@ -239,9 +239,9 @@ export async function communityRoute(method, path, ctx) {
     });
     return { ...doc, membersCount: 1, joined: true };
   }
-  const cm = sub.match(/^\/items\/([^/]+)(\/join|\/posts)?$/);
+  const cm = sub.match(/^\/items\/([^/]+)(\/join|\/posts)?(?:\/([^/]+))?$/);
   if (cm) {
-    const id = cm[1]; const action = cm[2] || '';
+    const id = cm[1]; const action = cm[2] || ''; const subId = cm[3] || '';
     const cur = await store.docGet('community', id);
     if (!cur) throw new ApiError(404, 'Communauté introuvable');
     if (!action && method === 'GET') return { ...cur, membersCount: (cur.members || []).length, joined: (cur.members || []).includes(uid) };
@@ -251,6 +251,7 @@ export async function communityRoute(method, path, ctx) {
       return { ok: true };
     }
     if (action === '/join') {
+      if (method !== 'POST' && method !== 'DELETE') throw new ApiError(405, 'Méthode non autorisée');
       const members = new Set(cur.members || []);
       if (method === 'DELETE') members.delete(uid); else members.add(uid);
       const doc = await store.docPut('community', id, { members: [...members] });
@@ -258,14 +259,22 @@ export async function communityRoute(method, path, ctx) {
     }
     if (action === '/posts') {
       const posts = Array.isArray(cur.posts) ? cur.posts : [];
-      if (method === 'GET') return { items: posts };
-      if (method === 'POST') {
+      if (!subId && method === 'GET') return { items: posts };
+      if (!subId && method === 'POST') {
         const b = await readJson(ctx);
         const content = str(b.content, 2000); if (!content) throw new ApiError(400, 'Message requis');
         if (!(cur.members || []).includes(uid)) throw new ApiError(403, 'Rejoignez la communauté pour publier');
         const post = { id: crypto.randomUUID(), authorId: uid, authorName: str(ctx.name || 'Membre', 120), content, createdAt: nowIso() };
         const doc = await store.docPut('community', id, { posts: [post, ...posts].slice(0, 200) });
         return { items: doc.posts };
+      }
+      // Suppression d'un message : auteur du message ou créateur de la communauté.
+      if (subId && method === 'DELETE') {
+        const target = posts.find((p) => p.id === subId);
+        if (!target) throw new ApiError(404, 'Message introuvable');
+        if (target.authorId !== uid && cur.creatorId !== uid) throw new ApiError(403, 'Suppression non autorisée');
+        const doc = await store.docPut('community', id, { posts: posts.filter((p) => p.id !== subId) });
+        return { items: doc.posts || [] };
       }
     }
   }
@@ -377,7 +386,12 @@ export async function callsRoute(method, path, ctx) {
         ended: !!cur.ended, endedReason: cur.endedReason || null,
       };
     }
-    if (!action && method === 'DELETE') { await store.docDelete('calls', id); return { ok: true }; }
+    if (!action && method === 'DELETE') {
+      // N'efface que l'historique d'un appel TERMINÉ (sinon un participant pouvait
+      // supprimer l'appel en cours de l'autre).
+      if (!cur.ended) throw new ApiError(409, 'Appel en cours : raccrochez avant de supprimer');
+      await store.docDelete('calls', id); return { ok: true };
+    }
     if (action === 'accept' && method === 'POST') {
       if (cur.to !== uid) throw new ApiError(403, 'Seul le destinataire peut accepter');
       const doc = await store.docPut('calls', id, { status: 'accepted', seq: (cur.seq || 0) + 1 });
@@ -391,6 +405,7 @@ export async function callsRoute(method, path, ctx) {
       return { callId: doc.id, status: doc.status, seq: doc.seq };
     }
     if (action === 'ice' && method === 'POST') {
+      if (cur.ended) throw new ApiError(409, 'Appel terminé');
       const b = await readJson(ctx);
       if (!b.candidate) throw new ApiError(400, 'Candidat ICE requis');
       const isCaller = cur.from === uid;

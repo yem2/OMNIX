@@ -15,6 +15,12 @@ import { listArchiveAudio, AudioError } from './archive-audio.mjs';
 import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
 import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 
+/** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
+function ephSecondsOf(conversation) {
+  const n = Number(conversation?.ephemeralSeconds ?? conversation?.ephemeral_seconds ?? 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /** Exige une identité vérifiée. Si le service d'identité (API d'origine) est
  *  injoignable, renvoie 503 plutôt que 401 : le client ne doit pas purger sa session
  *  sur une panne réseau transitoire. */
@@ -184,6 +190,32 @@ async function tvRoute(method, path, ctx) {
     const items = await store.listPersonalChannels(ctx.uid);
     return { items: items.map((c) => channelView(c, { withPrivate: true })) };
   }
+  // Variante pour les chaînes PERSONNELLES (le catalogue global compte 150+ chaînes et
+  // ferait dépasser la limite serverless) : même sonde par lots, restreinte au
+  // propriétaire courant.
+  if ((sub === '/my-channels/check' || sub === '/myChannels/check') && method === 'POST') {
+    const b = await json(ctx).catch(() => ({}));
+    // Seules les chaînes acquises par CET utilisateur (chaînes personnelles ownerId +
+    // chaînes issues de ses demandes approuvées) : le catalogue global est sondé par le
+    // super-admin (150+ flux dépasseraient la limite de durée serverless).
+    const reqs = await store.listChannelRequestsFor(ctx.uid);
+    const granted = new Set(reqs.filter((r) => r.status === 'approved' && r.channel_id).map((r) => r.channel_id));
+    const mine = (await store.listPersonalChannels(ctx.uid)).filter((c) => c.ownerId === ctx.uid || granted.has(c.id));
+    // Convention d'`offset` : il s'agit du nombre de chaînes DÉJÀ vérifiées (comme pour
+    // /admin/channels/check-all). On reprend donc à cette position.
+    const start = Math.max(0, Number(b.offset) || 0);
+    const batch = mine.slice(start, start + 40);
+    if (!batch.length) return { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0, remaining: 0, total: mine.length };
+    const res = await store.checkAllChannelHealth({ ids: batch.map((c) => c.id), budgetMs: 7000 });
+    // `checked` = nombre réellement sondé dans CE lot ; on rapporte le curseur global
+    // via `nextOffset` pour que le client cumule sans boucler sur les mêmes chaînes.
+    return {
+      ...res, total: mine.length,
+      nextOffset: start + res.checked,
+      // Reste à sonder = ce qui n'a pas été vérifié dans le lot + le reste de la liste.
+      remaining: Math.max(0, (batch.length - res.checked) + (mine.length - (start + batch.length))),
+    };
+  }
   if (sub === '/live/resolve' && method === 'POST') {
     const b = await json(ctx);
     const playUrl = String(b.playUrl ?? b.url ?? '').trim();
@@ -202,7 +234,7 @@ async function tvRoute(method, path, ctx) {
 async function messagesRoute(method, path, ctx) {
   const store = await getStore();
   requireUid(ctx);
-  if (ctx.name || ctx.avatar) await store.upsertUser({ id: ctx.uid, firstName: ctx.name, avatarUrl: ctx.avatar });
+  if (ctx.name || ctx.avatar || ctx.username || ctx.firstName) await store.upsertUser({ id: ctx.uid, username: ctx.username, firstName: ctx.firstName ?? ctx.name, lastName: ctx.lastName, avatarUrl: ctx.avatar });
 
   const sub = path.replace(/^\/(api|omnix)\/messages/, '').replace(/\/+$/, '');
   if (sub === '/conversations') {
@@ -224,6 +256,23 @@ async function messagesRoute(method, path, ctx) {
   if (sub === '/unread-count') { if (method === 'GET') return { count: await store.unreadCount(ctx.uid) }; }
   if (sub === '/requests') { if (method === 'GET') return []; }
 
+  // --- Export de portabilité (RGPD) : « toutes les données me concernant » --------
+  // Le porteur du jeton récupère ses métadonnées, ses conversations et ses messages.
+  const exp = sub.match(/^\/conversations\/([^/]+)\/export$/);
+  if (exp && method === 'GET') {
+    const cid = exp[1];
+    const v = await store.getConversation(ctx.uid, cid);
+    if (!v) throw new ApiError(404, 'Conversation introuvable');
+    const out = {
+      exportedAt: new Date().toISOString(),
+      account: { id: ctx.uid, name: ctx.name || null, username: ctx.username || ctx.name || null },
+      conversation: v.conversation, messages: v.messages || [],
+    };
+    const eph = ephSecondsOf(v.conversation);
+    if (eph > 0) out.expiresInSeconds = eph;
+    return out;
+  }
+
   const m = sub.match(/^\/conversations\/([^/]+)(\/.*)?$/);
   if (m) {
     const cid = m[1]; const rest = m[2] || '';
@@ -234,7 +283,11 @@ async function messagesRoute(method, path, ctx) {
       return conv;
     };
     if (rest === '') {
-      if (method === 'GET') { return await requireMember(); }
+      if (method === 'GET') {
+        const v = await requireMember();
+        const eph = ephSecondsOf(v?.conversation);
+        return eph > 0 ? { ...v, expiresInSeconds: eph } : v;
+      }
       if (method === 'POST') {
         const b = await json(ctx);
         if (b.content === undefined && b.replyToId === undefined && b.attachmentUrl === undefined) throw new ApiError(400, 'Contenu requis');
@@ -312,7 +365,11 @@ async function vodRoute(method, path, ctx) {
 
   if ((sub === '/' || sub === '/items' || sub === '/catalog') && method === 'GET') {
     const items = await store.listVod({ category: q.category || undefined, q: q.q || undefined });
-    return { categories: VOD_CATEGORIES, items: items.map((v) => vodView(v)) };
+    // Les œuvres « 18+ » ne sont listées que sur demande explicite (contrôle d'âge
+    // vérifié côté serveur) : sans ce drapeau, la catégorie reste invisible.
+    const adult = q.adult === '1' || q.adult === 'true';
+    const shown = adult ? items : items.filter((v) => !/18\+\s*$/.test(String(v.category || '')));
+    return { categories: VOD_CATEGORIES, items: shown.map((v) => vodView(v)) };
   }
   if (sub === '/categories' && method === 'GET') return { categories: VOD_CATEGORIES };
 
@@ -323,6 +380,12 @@ async function vodRoute(method, path, ctx) {
     const item = await store.getVod(rv[1]);
     if (!item) throw new ApiError(404, 'Œuvre VOD introuvable');
     if (item.active === false) throw new ApiError(403, 'Œuvre désactivée');
+    // Contrôle d'âge côté serveur (les classements 18+ ne sont pas résolus sans
+    // confirmation explicite du client — l'attribut `adultConfirmed` est envoyé par
+    // l'interface après validation de l'avertissement).
+    if (/18\+\s*$/.test(String(item.category || '')) && !(b.adultConfirmed === true || ctx.adultConfirmed === true)) {
+      throw new ApiError(403, 'Contenu réservé aux adultes : confirmation 18 ans et plus requise');
+    }
     try {
       if (item.kind === 'series' || b.episode !== undefined) {
         const r = await resolveArchiveEpisodes(item.archiveId, b.episode);
@@ -650,6 +713,13 @@ async function adminRoute(method, path, ctx) {
   if (sub === '/cmd' && method === 'POST') {
     const b = await json(ctx);
     const line = String(b.cmd ?? b.command ?? b.message ?? '').slice(0, 8000);
+    // Garde-fou : le terminal CMD ne doit jamais divulguer les secrets de configuration.
+    // On n'examine que le PREMIER mot (le verbe) pour ne pas bloquer une chaîne nommée
+    // « Keys » ou « Env » saisie comme argument d'une commande légitime.
+    const verb = String(cmdTokens(line)[0] || '').toLowerCase();
+    if (/^(env|printenv|export|setenv|getenv|process\.env|secrets?|keys?|vars?)$/.test(verb)) {
+      return { ok: false, output: 'Refusé : le terminal CMD ne divulgue pas les variables d’environnement ni les secrets.' };
+    }
     const res = await runAdminCmd(store, ctx, line);
     try {
       if (line.trim()) await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: line.trim().slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });

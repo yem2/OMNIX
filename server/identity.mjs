@@ -60,7 +60,10 @@ export async function resolveIdentity(req) {
     if (hit) {
       const ttl = hit.err ? ERR_TTL_MS : hit.who ? TTL_MS : NEG_TTL_MS;
       if (Date.now() - hit.at < ttl) {
-        if (hit.who) return { uid: hit.who.id, name: hit.who.name, avatar: hit.who.avatar };
+        if (hit.who) {
+          const w = hit.who;
+          return { uid: w.id, name: w.name, username: w.username, firstName: w.firstName, lastName: w.lastName, avatar: w.avatar };
+        }
         return hit.err ? { upstreamError: true } : {};
       }
     }
@@ -83,10 +86,20 @@ export async function resolveIdentity(req) {
         const id = u && (u.id ?? u.userId ?? u.user?.id ?? u.data?.id);
         if (id) {
           const prof = u.user ?? u.data ?? u;
-          const who = { id: String(id), name: fullName(prof), avatar: (prof.avatarUrl ?? prof.avatar_url ?? u.avatarUrl) || undefined };
+          const who = {
+            id: String(id),
+            name: fullName(prof),
+            username: prof.username || undefined,
+            firstName: prof.firstName ?? prof.first_name ?? undefined,
+            lastName: prof.lastName ?? prof.last_name ?? undefined,
+            avatar: (prof.avatarUrl ?? prof.avatar_url ?? u.avatarUrl) || undefined,
+          };
           if (cache.size > 500) cache.clear();
           cache.set(k, { at: Date.now(), who });
-          return { uid: who.id, name: who.name, avatar: who.avatar };
+          return {
+            uid: who.id, name: who.name, username: who.username,
+            firstName: who.firstName, lastName: who.lastName, avatar: who.avatar,
+          };
         }
       }
       // 5xx / réponse inattendue sans identifiant : panne côté API d'origine.

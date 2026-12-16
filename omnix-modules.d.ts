@@ -6,6 +6,9 @@ declare module '@root/server/router.mjs' {
     name?: string;
     avatar?: string;
     identityError?: boolean;
+    username?: string;
+    firstName?: string;
+    lastName?: string;
     contentType?: string;
     query?: Record<string, string>;
     text(): Promise<string>;
@@ -21,6 +24,6 @@ declare module '@root/server/router.mjs' {
 declare module '@root/server/identity.mjs' {
   export function resolveIdentity(req: {
     headers: { get(name: string): string | null };
-  }): Promise<{ uid?: string; name?: string; avatar?: string; upstreamError?: boolean }>;
+  }): Promise<{ uid?: string; name?: string; avatar?: string; username?: string; firstName?: string; lastName?: string; upstreamError?: boolean }>;
   export function identityHealth(): Promise<{ ok: boolean; status: number; ms: number; host: string; error?: string }>;
 }

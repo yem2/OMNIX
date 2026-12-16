@@ -41,6 +41,7 @@ export default function Iptv() {
   const [group, setGroup] = useState(''); const [q, setQ] = useState(''); const [max, setMax] = useState(PAGE);
   const [now, setNow] = useState<{ name: string; src: string; relay?: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [qual, setQual] = useState('auto');
+  const [chk, setChk] = useState<{ busy: boolean; total: number; done: number } | null>(null);
   const playerRef = useRef<PlayerHandle>(null);
   const [showReq, setShowReq] = useState(false); const [reqName, setReqName] = useState(''); const [reqUrl, setReqUrl] = useState(''); const [reqNote, setReqNote] = useState(''); const [reqLang, setReqLang] = useState('original'); const [reqSent, setReqSent] = useState(false); const [reqErr, setReqErr] = useState(''); const [reqMsg, setReqMsg] = useState('');
 
@@ -55,8 +56,29 @@ export default function Iptv() {
   const loadMy = () => {
     if (!user) return;
     api<any>(E.tvMyChannels)
-      .then((r) => setMyCh(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres', owner: !!c.ownerId }))))
+      .then((r) => setMyCh(list<any>(r).map((c) => ({ id: c.id, name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres', owner: !!c.ownerId, ownerId: c.ownerId ?? null }))))
       .catch(() => setMyCh([]));
+  };
+  // Vérifie la disponibilité des chaînes du compte, par lots (le serveur borne chaque
+  // appel dans le temps pour rester sous la limite serverless). Les chaînes du
+  // catalogue global sont sondées par le super-admin (150+ flux).
+  const checkMine = async () => {
+    if (chk?.busy) return;
+    setChk({ busy: true, total: myCh?.length || 0, done: 0 });
+    try {
+      let offset = 0;
+      for (let round = 0; round < 10; round++) {
+        const r = await api<any>(E.tvMyChannelsCheck, { method: 'POST', body: { offset } });
+        const total = Number(r?.total) || 0;
+        const done = Number(r?.checked) || 0;
+        offset = Number(r?.nextOffset ?? (offset + done));
+        setChk({ busy: true, total, done: offset });
+        if (!r?.remaining || !done) break;
+        if (total && offset >= total) break;
+      }
+    } catch (e: any) { setErr('Vérification impossible : ' + (e?.message || 'erreur')); }
+    setChk(null);
+    loadMy();
   };
   useEffect(() => { loadChannels(); loadMy(); }, [user]);
 
@@ -149,6 +171,14 @@ export default function Iptv() {
         <button className={tab === 'mes' ? 'on' : ''} onClick={() => { setTab('mes'); loadMy(); loadChannels(); }}>Mes chaînes{myCh && myCh.some((c) => c.owner) ? ' •' : ''}</button>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Ma playlist</button>
       </div>
+      {tab === 'mes' && (
+        <div className="row" style={{ marginBottom: 10, gap: 8 }}>
+          <button className="btn ghost" disabled={!!chk?.busy || !myCh} onClick={checkMine}>
+            {chk?.busy ? `Vérification… ${chk.done}/${chk.total || '?'}` : 'Vérifier la disponibilité'}
+          </button>
+          {myCh && myCh.some((c) => c.owner) && <small className="muted" style={{ margin: 0 }}>Les chaînes ajoutées depuis une demande sont testées ici.</small>}
+        </div>
+      )}
       {tab === 'mes' && reqs.length > 0 && (
         <div className="card" style={{ marginBottom: 12 }}>
           <b style={{ fontSize: 13 }}>Mes demandes de chaînes</b>

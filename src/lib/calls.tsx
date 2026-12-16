@@ -57,6 +57,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  // Candidats ICE produits avant que l'identifiant serveur de l'appel soit connu
+  // (le POST /calls/start est asynchrone) : mis en file et envoyés dès qu'il arrive.
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const startingRef = useRef(false);
   const supported = typeof window !== 'undefined' && 'RTCPeerConnection' in window && !!navigator.mediaDevices?.getUserMedia;
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -168,9 +173,25 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     return () => { stopped = true; clearInterval(t); };
   }, [supported, ready]);
 
+  // L'écran d'appel restait affiché indéfiniment après la fin (phase « ended » jamais
+  // remise à « idle ») : on referme automatiquement l'overlay après 3 s.
+  useEffect(() => {
+    if (call.phase !== 'ended') return;
+    const t = setTimeout(() => setCall((c) => (c.phase === 'ended' ? { phase: 'idle', kind: 'audio', peerName: '', peerId: '' } : c)), 3000);
+    return () => clearTimeout(t);
+  }, [call.phase]);
+
   function newPC(): RTCPeerConnection {
     const pc = new RTCPeerConnection({ iceServers: iceServers() });
-    pc.onicecandidate = (e) => { if (e.candidate && callIdRef.current) send({ type: 'ice', callId: callIdRef.current, candidate: e.candidate }); };
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) return;
+      if (pollRef.current && (!callIdRef.current || startingRef.current)) {
+        // En polling, l'appel n'a pas encore d'identifiant serveur : on met de côté.
+        pendingIceRef.current.push((e.candidate.toJSON ? e.candidate.toJSON() : e.candidate) as RTCIceCandidateInit);
+        return;
+      }
+      if (callIdRef.current) send({ type: 'ice', callId: callIdRef.current, candidate: e.candidate });
+    };
     pc.ontrack = (e) => setRemoteStream(e.streams[0] ?? new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') setCall((c) => ({ ...c, phase: 'active' }));
@@ -182,19 +203,28 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   async function startCall(userId: string, name: string, kind: CallKind) {
     if (!ready || (!wsRef.current && !pollRef.current)) { setCall({ phase: 'ended', kind, peerName: name, peerId: userId, reason: 'signalisation indisponible' }); return; }
     const id = crypto.randomUUID();
+    pendingIceRef.current = [];
     callIdRef.current = id;
     roleRef.current = 'caller';
-    seqRef.current = 0;
+    seqRef.current = -1; // force une première lecture d'état (candidats ICE déjà déposés)
     const pc = newPC(); pcRef.current = pc;
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' }); setLocalStream(s); s.getTracks().forEach((t) => pc.addTrack(t, s)); } catch { /* réception seule */ }
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' }); localStreamRef.current = s; setLocalStream(s); s.getTracks().forEach((t) => pc.addTrack(t, s)); } catch { /* réception seule */ }
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     setCall({ phase: 'calling', kind, peerName: name, peerId: userId, callId: id });
     if (pollRef.current) {
+      startingRef.current = true;
       try {
         const r = await api<any>(E.callsStart, { method: 'POST', body: { to: userId, kind, name: name, offer: pc.localDescription } });
-        if (r?.callId) { callIdRef.current = r.callId; setCall((c) => ({ ...c, callId: r.callId })); }
-      } catch { teardown('signalisation indisponible'); }
+        if (r?.callId) {
+          callIdRef.current = r.callId; setCall((c) => ({ ...c, callId: r.callId }));
+          startingRef.current = false;
+          // Envoie les candidats ICE recueillis pendant l'aller-retour /calls/start.
+          const queued = pendingIceRef.current; pendingIceRef.current = [];
+          for (const cand of queued) await api(E.callIce(r.callId), { method: 'POST', body: { candidate: cand } }).catch(() => {});
+        }
+      } catch { startingRef.current = false; teardown('signalisation indisponible'); }
+      finally { startingRef.current = false; }
       return;
     }
     send({ type: 'call', to: userId, kind, callId: id, name: meRef.current.name, offer: pc.localDescription });
@@ -227,10 +257,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     const inc = incomingRef.current; if (!inc) return;
     callIdRef.current = inc.callId;
     roleRef.current = 'callee';
-    seqRef.current = 0;
+    seqRef.current = -1;
     if (pollRef.current) { try { await api(E.callAccept(inc.callId), { method: 'POST', body: {} }); } catch {} }
     const pc = newPC(); pcRef.current = pc;
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: inc.kind === 'video' }); setLocalStream(s); s.getTracks().forEach((t) => pc.addTrack(t, s)); } catch {}
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: inc.kind === 'video' }); localStreamRef.current = s; setLocalStream(s); s.getTracks().forEach((t) => pc.addTrack(t, s)); } catch {}
     try { await pc.setRemoteDescription(inc.offer); } catch {}
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
@@ -238,12 +268,21 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     send({ type: 'answer', callId: inc.callId, sdp: pc.localDescription });
   }
 
-  function decline() { if (callIdRef.current) send({ type: 'decline', callId: callIdRef.current }); teardown('appel refusé'); }
+  function decline() {
+    // Avant accept(), callIdRef est vide : l'identifiant de l'appel entrant est dans incomingRef.
+    const id = callIdRef.current || incomingRef.current?.callId || '';
+    if (id) send({ type: 'decline', callId: id });
+    teardown('appel refusé');
+  }
   function hangUp() { if (callIdRef.current) send({ type: 'hangup', callId: callIdRef.current }); teardown('terminé'); }
 
   function teardown(reason?: string) {
     pcRef.current?.close(); pcRef.current = null;
-    localStream?.getTracks().forEach((t) => t.stop());
+    // Libère micro/caméra via la ref : `localStream` capturé par l'intervalle de polling
+    // restait à null et les pistes n'étaient jamais arrêtées.
+    localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+    pendingIceRef.current = []; startingRef.current = false;
     setLocalStream(null); setRemoteStream(null); setMuted(false); setCameraOff(false);
     incomingRef.current = null; callIdRef.current = ''; roleRef.current = ''; seqRef.current = 0;
     setCall((c) => ({ ...c, phase: 'ended', reason: reason ?? c.reason }));

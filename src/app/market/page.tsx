@@ -18,13 +18,16 @@ export default function Market() {
   const [title, setTitle] = useState(''); const [desc, setDesc] = useState(''); const [price, setPrice] = useState(''); const [catN, setCatN] = useState('Divers'); const [city, setCity] = useState(''); const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Annonces réelles (filtrage catégorie côté serveur) ; la recherche locale permet de
+  // taper sans lancer une requête à chaque frappe.
   const load = useCallback(() => {
     setErr('');
-    api<any>(E.marketListings, { query: { category: cat || undefined, q: q || undefined } })
+    api<any>(E.marketListings, { query: { category: cat || undefined } })
       .then((r) => setItems(Array.isArray(r?.items) ? r.items : []))
       .catch((e: any) => { setItems([]); setErr('Marketplace indisponible : ' + (e?.message || 'erreur')); });
-  }, [cat, q]);
+  }, [cat]);
   useEffect(() => { if (user) load(); }, [user, load]);
+  const visible = (items || []).filter((l) => !q.trim() || (l.title + ' ' + (l.description || '')).toLowerCase().includes(q.trim().toLowerCase()));
 
   const create = async () => {
     setErr(''); setOk(''); setBusy(true);
@@ -74,8 +77,9 @@ export default function Market() {
       </div>
       {items === null && <p className="muted">Chargement…</p>}
       {items && items.length === 0 && !err && <p className="muted">Aucune annonce pour l’instant.</p>}
+      {items && items.length > 0 && visible.length === 0 && <p className="muted">Aucune annonce ne correspond à « {q} ».</p>}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))' }}>
-        {(items || []).map((l) => (
+        {visible.map((l) => (
           <div key={l.id} className="chan" style={{ textAlign: 'left', justifyItems: 'stretch' }}>
             <span style={{ position: 'relative', display: 'block', width: '100%', aspectRatio: '4 / 3', background: 'var(--field)', borderRadius: 8, overflow: 'hidden' }}>
               {l.photoUrl ? <img src={l.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : <span className="ph"><Icon n="store" size={30} /></span>}

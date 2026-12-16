@@ -6,7 +6,7 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 
 type Cm = { id: string; name: string; description?: string | null; theme?: string; membersCount?: number; joined?: boolean; creatorId?: string; posts?: Post[] };
-type Post = { id: string; authorName: string; content: string; createdAt: string };
+type Post = { id: string; authorId?: string; authorName: string; content: string; createdAt: string };
 
 export default function Communities() {
   const { user } = useRequireAuth();
@@ -48,6 +48,11 @@ export default function Communities() {
     try { const r = await api<any>(E.communityPosts(open.id), { method: 'POST', body: { content: msg } }); setPosts(Array.isArray(r?.items) ? r.items : []); setMsg(''); }
     catch (e: any) { setErr(e.message); }
   };
+  const deletePost = async (p: Post) => {
+    if (!open || !window.confirm('Supprimer ce message ?')) return;
+    try { const r = await api<any>(`communities/items/${open.id}/posts/${p.id}`, { method: 'DELETE' }); setPosts(Array.isArray(r?.items) ? r.items : []); }
+    catch (e: any) { setErr(e.message); }
+  };
 
   if (!user) return null;
   if (open) return (
@@ -69,7 +74,15 @@ export default function Communities() {
       <div style={{ display: 'grid', gap: 8 }}>
         {posts.map((p) => (
           <div key={p.id} className="card">
-            <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 13 }}>{p.authorName}</b><small className="muted">{ago(p.createdAt)}</small></div>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <b style={{ fontSize: 13 }}>{p.authorName}</b>
+              <span className="row" style={{ gap: 6 }}>
+                <small className="muted">{ago(p.createdAt)}</small>
+                {(p.authorId === user.id || open.creatorId === user.id) && (
+                  <button className="btn ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => deletePost(p)} title="Supprimer">✕</button>
+                )}
+              </span>
+            </div>
             <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{p.content}</p>
           </div>
         ))}
