@@ -10,7 +10,7 @@ export class ApiError extends Error { constructor(status, message) { super(messa
 
 function ymd(d) { const x = new Date(d); return `${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 
-class MemoryStore {
+export class MemoryStore {
   constructor() {
     this.users = new Map();
     this.convs = new Map();
@@ -170,6 +170,20 @@ class MemoryStore {
     if (!this.channels.size) added = this.bulkCreateChannels(defaults);
     this.settings = { ...this.settings, channelsSeeded: true };
     return added;
+  }
+  /** Applique une fois par version les corrections d'URL du catalogue (remplacements + retraits). */
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE) {
+    if ((Number(this.settings.catalogVersion) || 0) >= version) return 0;
+    const map = new Map(fixes.map((f) => [f.from, f.to]));
+    const kill = new Set(remove);
+    let n = 0;
+    for (const [id, c] of [...this.channels.entries()]) {
+      if (kill.has(c.playUrl)) { this.channels.delete(id); n++; continue; }
+      const to = map.get(c.playUrl);
+      if (to && [...this.channels.values()].every((o) => o.id === id || o.playUrl !== to)) { c.playUrl = to; c.updatedAt = new Date().toISOString(); n++; }
+    }
+    this.settings = { ...this.settings, catalogVersion: version };
+    return n;
   }
 
   stats() {
@@ -460,6 +474,40 @@ class PgStore {
       client.release();
     }
   }
+  /** Applique une fois par version les corrections d'URL du catalogue (transaction + verrou). */
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE) {
+    const cur = await this.pool.query("SELECT value FROM settings WHERE key='catalog_version'");
+    if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('omnix_catalog_fixes'))");
+      const again = await client.query("SELECT value FROM settings WHERE key='catalog_version'");
+      if (again.rows.length && Number(again.rows[0].value?.v ?? again.rows[0].value) >= version) { await client.query('COMMIT'); return 0; }
+      let n = 0;
+      for (const f of fixes) {
+        const dup = await client.query('SELECT 1 FROM tv_channels WHERE play_url=$1 LIMIT 1', [f.to]);
+        if (dup.rows.length) { await client.query('DELETE FROM tv_channels WHERE play_url=$1', [f.from]); n += 1; continue; }
+        const r = await client.query('UPDATE tv_channels SET play_url=$2, updated_at=now() WHERE play_url=$1', [f.from, f.to]);
+        n += r.rowCount || 0;
+      }
+      for (const u of remove) {
+        const r = await client.query('DELETE FROM tv_channels WHERE play_url=$1', [u]);
+        n += r.rowCount || 0;
+      }
+      await client.query(
+        "INSERT INTO settings (key, value) VALUES ('catalog_version', $1) ON CONFLICT (key) DO UPDATE SET value=$1",
+        [JSON.stringify(version)]
+      );
+      await client.query('COMMIT');
+      return n;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
 
   async stats() {
     const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users');
@@ -550,7 +598,7 @@ class PgStore {
 }
 
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_CHANNELS } from './channels-default.mjs';
+import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_REMOVE } from './channels-default.mjs';
 
 let _store;
 export async function getStore() {
@@ -561,6 +609,8 @@ export async function getStore() {
       console.log('[omnix] Stockage : Postgres');
       try { const n = await _store.ensureSeeded(DEFAULT_CHANNELS); if (n) console.log(`[omnix] Catalogue TV initialisé (${n} chaînes)`); }
       catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
+      try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
+      catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
       return _store;
     }
     catch (e) { console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
@@ -569,5 +619,7 @@ export async function getStore() {
   console.log('[omnix] Stockage : mémoire (aucun DATABASE_URL défini)');
   try { const n = await _store.ensureSeeded(DEFAULT_CHANNELS); if (n) console.log(`[omnix] Catalogue TV initialisé (${n} chaînes)`); }
   catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
+  try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
+  catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
   return _store;
 }

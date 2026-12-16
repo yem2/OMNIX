@@ -6,6 +6,7 @@
 //   { uid, name, avatar, contentType, async json(), async raw(): Buffer, async text() }
 import { createHmac } from 'node:crypto';
 import net from 'node:net';
+import dns from 'node:dns/promises';
 import { getStore, ApiError } from './store.mjs';
 
 function readRawFrom(ctx) { return ctx.raw(); }
@@ -239,7 +240,18 @@ async function adminRoute(method, path, ctx) {
     const q = ctx.query || {};
     const url = String(q.url || '').trim();
     if (!validHttpUrl(url)) throw new ApiError(400, 'URL de flux invalide');
-    assertPublicHost(url);
+    const pu = assertPublicHost(url);
+    // Refuse aussi les hôtes qui RÉSOLVENT vers une adresse privée (anti-SSRF DNS).
+    try {
+      const host = pu.hostname.replace(/^\[|\]$/g, '');
+      if (!net.isIP(host)) {
+        const recs = await dns.lookup(host, { all: true });
+        if (!recs.length || recs.every((r) => isPrivateIp(r.address))) throw new ApiError(400, 'adresse refusée');
+      }
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw new ApiError(400, 'hôte introuvable');
+    }
     const relay = signedStreamPath(url);
     const out = { url, relay, via: 'server', region: process.env.VERCEL_REGION || null };
     try {
