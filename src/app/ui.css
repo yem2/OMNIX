@@ -147,12 +147,30 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 .track{height:7px;border-radius:4px;background:var(--field);overflow:hidden}
 .track>span{display:block;height:100%;background:var(--grad);border-radius:4px}
 @media(max-width:860px){
-  .aconsole{grid-template-columns:1fr}
+  .aconsole{grid-template-columns:1fr;max-width:100%}
   .acside{position:static;flex-direction:row;flex-wrap:wrap;align-items:center;max-height:none}
   .acbrand{width:100%;margin:0 0 4px}
-  .acnav{flex:1;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto}
-  .acfoot{margin:0}
+  /* navigation empilée (pas de défilement horizontal) */
+  .acnav{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+  .acnav button{flex:1 1 auto;justify-content:center;white-space:nowrap;min-width:0}
+  .acfoot{margin:0;flex:1 1 100%}
   .ac2{grid-template-columns:1fr!important}
+  .chrow-inputs{grid-template-columns:1fr}
+  .achead{flex-direction:column;align-items:flex-start}
+  .achead .btn.ghost{align-self:flex-start}
+}
+
+/* Grille des champs « versions » : deux colonnes sur grand écran, empilées sinon */
+.chrow-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+
+/* Tableau clients : empilé en cartes sur petit écran (aucun débordement horizontal) */
+@media(max-width:560px){
+  .actable,.actable tbody,.actable tr,.actable td{display:block;width:100%}
+  .actable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .actable tr{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:2px}
+  .actable td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:9px 10px;text-align:right}
+  .actable td::before{content:attr(data-label);color:var(--mut);font-weight:600;font-size:12px;text-align:left;margin-right:auto}
+  .actable td:first-child{border-top:0}
 }
 
 /* page OMNIX AI : garde la zone de saisie collée en bas sans déborder */
