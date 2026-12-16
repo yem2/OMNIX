@@ -29,41 +29,62 @@ const isAnnounce = (p: Post): boolean => { const a = p as any; return a.type ===
 const inCat = (p: Post, c: Cat): boolean => c === '' ? true : c === 'live' ? isLive(p) : c === 'video' ? isVideo(p) : c === 'photo' ? isPhoto(p) : isAnnounce(p);
 const merge = (a: Post[], b: Post[]) => { const ids = new Set(a.map((p) => p.id)); return [...a, ...b.filter((p) => !ids.has(p.id))]; };
 
+const MAX_PAGES = 40; // garde anti-boucle : on ne parcourt jamais plus de 40 pages pour une catégorie
+
 export default function Feed() {
   const { user } = useRequireAuth();
   const [all, setAll] = useState<Post[]>([]); const [fresh, setFresh] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null>(null); const [more, setMore] = useState(true);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [tick, setTick] = useState(0); const [pull, setPull] = useState(0);
   const [cat, setCat] = useState<Cat>('');
-  const seed = useRef(String(Date.now())); const last = useRef(Date.now()); const ids = useRef(new Set<string>());
-  const catRef = useRef<Cat>(''); catRef.current = cat;
+  const seed = useRef(String(Date.now())); const last = useRef(Date.now());
+  const ids = useRef(new Set<string>());
+  const cursorRef = useRef<string | null>(null); const moreRef = useRef(true);
+  const busyRef = useRef(false); const intersectingRef = useRef(true); const pagesRef = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => { ids.current = new Set(all.map((p) => p.id)); }, [all]);
 
   const fetchPage = (c?: string | null) => api<any>(E.feed, { query: { cursor: c ?? undefined, limit: 15, seed: seed.current } });
-  const load = useCallback(async (c?: string | null) => {
-    setBusy(true); setErr('');
+
+  // Charge en chaîne tant que le sentinel est visible, sans jamais relâcher `busy` entre deux pages
+  // (évite le clignotement « Chargement… » = l'effet « secousse »).
+  const startChain = useCallback(async () => {
+    if (busyRef.current) return;
+    if (!moreRef.current && pagesRef.current > 0) return; // plus rien à charger
+    busyRef.current = true; setBusy(true);
     try {
-      const r = await fetchPage(c); const l = list<Post>(r);
-      setAll((p) => (c ? merge(p, l) : l));
-      setCursor(r?.nextCursor ?? null); setMore(!!r?.hasMore || !!r?.nextCursor);
-      if (!c) { last.current = Date.now(); setFresh([]); }
-    } catch (e: any) { setErr(e.message); setMore(false); }
-    setBusy(false);
+      do {
+        const r = await fetchPage(cursorRef.current);
+        const l = list<Post>(r);
+        setAll((p) => merge(p, l));
+        const nc = r?.nextCursor ?? null; cursorRef.current = nc; setCursor(nc);
+        const m = !!(r?.hasMore || nc); moreRef.current = m; setMore(m);
+        pagesRef.current++;
+        if (pagesRef.current === 1) { last.current = Date.now(); setFresh([]); }
+      } while (intersectingRef.current && moreRef.current && pagesRef.current < MAX_PAGES);
+    } catch (e: any) { setErr(e.message); moreRef.current = false; setMore(false); }
+    busyRef.current = false; setBusy(false);
   }, []);
-  const refresh = useCallback(async () => { seed.current = String(Date.now()); setTick((t) => t + 1); window.scrollTo({ top: 0 }); await load(); }, [load]);
 
-  // Recharge le fil complet quand l'utilisateur change (pas à chaque changement d'onglet : les onglets filtrent côté client)
-  useEffect(() => { if (user) { setAll([]); setCursor(null); setMore(true); setFresh([]); load(); } }, [user, load]);
-  // Au changement d'onglet : remonte en haut
-  const pick = (c: Cat) => { setCat(c); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const loadInitial = useCallback(() => {
+    setAll([]); setCursor(null); setMore(true); setFresh([]); setErr('');
+    pagesRef.current = 0; cursorRef.current = null; moreRef.current = true;
+    busyRef.current = false; setBusy(false);
+    startChain();
+  }, [startChain]);
 
-  // Scroll infini : charge la page suivante du fil en approchant le bas (s'applique à tous les onglets)
+  const refresh = useCallback(async () => { seed.current = String(Date.now()); setTick((t) => t + 1); window.scrollTo({ top: 0 }); loadInitial(); }, [loadInitial]);
+
+  // Recharge le fil complet quand l'utilisateur change ; les onglets filtrent côté client (pas de recharge réseau)
+  useEffect(() => { if (user) loadInitial(); }, [user, loadInitial]);
+  const pick = (c: Cat) => { setCat(c); window.scrollTo({ top: 0, behavior: 'smooth' }); if (moreRef.current) startChain(); };
+
+  // Scroll infini : le sentinel déclenche la chaîne de chargement en approchant le bas
   useEffect(() => {
     const el = sentinel.current; if (!el) return;
-    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && more && !busy) load(cursor); }, { rootMargin: '800px 0px' });
+    const io = new IntersectionObserver(([e]) => { intersectingRef.current = e.isIntersecting; if (e.isIntersecting) startChain(); }, { rootMargin: '800px 0px' });
     io.observe(el); return () => io.disconnect();
-  }, [more, busy, cursor, load]);
+  }, [startChain]);
 
   // Actualisation continue : nouvelles publications toutes les 30 s, rafraîchissement complet au retour dans l'app
   useEffect(() => {
@@ -118,6 +139,7 @@ export default function Feed() {
       {posts.map((p, i) => <div key={p.id}><PostCard post={p} />{i === 1 && <Suggestions />}</div>)}
       {err && <p className="err muted">{err}</p>}
       {!busy && !err && posts.length === 0 && <p className="muted">Aucune publication pour le moment.</p>}
+      {more && !busy && <div className="muted" style={{ textAlign: 'center', padding: '6px 0' }}><button className="btn ghost" onClick={() => startChain()}>Voir plus</button></div>}
       <div ref={sentinel} className="muted" style={{ textAlign: 'center', padding: '18px 0', minHeight: 20 }}>
         {busy ? 'Chargement…' : more ? '' : (all.length ? '— Fin du fil —' : '')}
       </div>

@@ -60,7 +60,7 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
         </div>
       </div>
       {post.content && <p><RichText text={post.content} /></p>}
-      {post.videoUrl ? <video className="media" src={media(post.videoUrl)} poster={media(post.thumbnailUrl)} controls playsInline preload="metadata" />
+      {post.videoUrl ? <video className="media" src={media(post.videoUrl)} poster={media(post.thumbnailUrl)} controls autoPlay muted loop playsInline preload="metadata" />
         : post.imageUrl ? <img className="media" src={media(post.imageUrl)} alt="" loading="lazy" /> : null}
       <div className="counts">
         <span>{n > 0 && <><span className="lk"><Icon n="like" size={11} /></span> {n}</>}</span>
