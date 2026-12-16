@@ -169,7 +169,9 @@ export class MemoryStore {
     const id = randomUUID(); const now = new Date().toISOString();
     const c = {
       id, name, group: group || 'Autres', logo: logo || null, playUrl,
-      active: active !== false, sort: Number(sort) || 0, createdAt: now, updatedAt: now,
+      active: active !== false, sort: Number(sort) || 0,
+      health: 'unknown', lastError: null, checkedAt: null,
+      createdAt: now, updatedAt: now,
     };
     this.channels.set(id, c);
     return { ...c };
@@ -194,6 +196,26 @@ export class MemoryStore {
   }
   deleteChannel(id) { return this.channels.delete(id); }
   clearChannels() { const n = this.channels.size; this.channels.clear(); return n; }
+  async checkChannelHealth(id) {
+    const c = this.channels.get(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    const r = await probeHealthUrl(c.playUrl);
+    c.health = r.ok ? 'working' : 'broken';
+    c.lastError = r.ok ? null : (r.error || 'Erreur inconnue');
+    c.checkedAt = new Date().toISOString();
+    c.updatedAt = c.checkedAt;
+    return { ...c };
+  }
+  async checkAllChannelHealth() {
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
+    for (const c of this.channels.values()) {
+      const r = await probeHealthUrl(c.playUrl);
+      c.health = r.ok ? 'working' : 'broken';
+      c.lastError = r.ok ? null : (r.error || 'Erreur inconnue');
+      c.checkedAt = new Date().toISOString();
+      summary.checked++; summary[c.health] = (summary[c.health] || 0) + 1;
+    }
+    return summary;
+  }
   /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */
   async ensureSeeded(defaults = [], { force = false } = {}) {
     if (!force && this.settings.channelsSeeded) return 0;
@@ -327,6 +349,10 @@ class PgStore {
       CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, created_at);
       CREATE INDEX IF NOT EXISTS tv_channels_group_idx ON tv_channels(grp);
     `);
+    // Colonnes de santé des chaînes TV (idempotent)
+    await this.pool.query("ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS health TEXT DEFAULT 'unknown'");
+    await this.pool.query('ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS last_error TEXT');
+    await this.pool.query('ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ');
     // Colonnes de santé du catalogue (idempotent)
     await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS last_error TEXT');
     await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ');
@@ -426,6 +452,8 @@ class PgStore {
     return {
       id: r.id, name: r.name, group: r.grp || 'Autres', logo: r.logo || null, playUrl: r.play_url,
       active: r.active !== false, sort: Number(r.sort) || 0,
+      health: r.health || 'unknown', lastError: r.last_error || null,
+      checkedAt: r.checked_at instanceof Date ? r.checked_at.toISOString() : (r.checked_at || null),
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
       updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
     };
@@ -489,6 +517,26 @@ class PgStore {
   async clearChannels() {
     const r = await this.pool.query('DELETE FROM tv_channels');
     return r.rowCount || 0;
+  }
+  async checkChannelHealth(id) {
+    const c = await this.getChannel(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    const r = await probeHealthUrl(c.playUrl);
+    const health = r.ok ? 'working' : 'broken';
+    await this.pool.query('UPDATE tv_channels SET health=$2, last_error=$3, checked_at=now(), updated_at=now() WHERE id=$1',
+      [id, health, r.ok ? null : (r.error || 'Erreur inconnue')]);
+    return await this.getChannel(id);
+  }
+  async checkAllChannelHealth() {
+    const items = await this.listChannels({ includeInactive: true });
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
+    for (const c of items) {
+      const r = await probeHealthUrl(c.playUrl);
+      const health = r.ok ? 'working' : 'broken';
+      await this.pool.query('UPDATE tv_channels SET health=$2, last_error=$3, checked_at=now(), updated_at=now() WHERE id=$1',
+        [c.id, health, r.ok ? null : (r.error || 'Erreur inconnue')]);
+      summary.checked++; summary[health] = (summary[health] || 0) + 1;
+    }
+    return summary;
   }
   /** Amorce le catalogue par défaut UNE SEULE FOIS (jamais après un vidage volontaire). */
   async ensureSeeded(defaults = [], { force = false } = {}) {

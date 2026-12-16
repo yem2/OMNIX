@@ -50,7 +50,8 @@ function parseMultipart(buf, contentType) {
 
 // --- TV / chaînes : validation & vues ---------------------------------------
 function channelView(c, { withPrivate = false } = {}) {
-  const v = { id: c.id, name: c.name, group: c.group || 'Autres', logo: c.logo || null, playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0 };
+  const v = { id: c.id, name: c.name, group: c.group || 'Autres', logo: c.logo || null, playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0,
+    health: c.health || 'unknown', lastError: c.lastError || null, checkedAt: c.checkedAt || null };
   if (withPrivate) { v.createdAt = c.createdAt; v.updatedAt = c.updatedAt; }
   return v;
 }
@@ -236,6 +237,9 @@ async function adminRoute(method, path, ctx) {
   // --- Sonde de lecture : teste un flux DEPUIS le serveur (statut, CORS, 1er extrait) ---
   // Retourne aussi une URL relais signée (/stream?u&e&s) pour vérifier le repli.
   // Placée AVANT le match /channels/:id (sinon « probe » serait pris pour un id).
+  if (sub === '/channels/check-all' && method === 'POST') return await store.checkAllChannelHealth();
+  const hck = sub.match(/^\/channels\/([^/]+)\/check$/);
+  if (hck && method === 'POST') return channelView(await store.checkChannelHealth(hck[1]), { withPrivate: true });
   if (sub === '/channels/probe' && method === 'GET') {
     const q = ctx.query || {};
     const url = String(q.url || '').trim();
@@ -338,6 +342,15 @@ async function adminRoute(method, path, ctx) {
 
 export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
+  // Endpoint public : santé des chaînes TV (page « État du service », sans authentification)
+  if ((path === '/omnix/tv/status' || path === '/omnix/channel-catalog') && method === 'GET') {
+    const chs = await (await getStore()).listChannels();
+    return chs.map((c) => ({
+      id: c.id, name: c.name, category: c.group || null, status: c.health || 'unknown',
+      playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0,
+      last_error: c.lastError || null, checked_at: c.checkedAt || null,
+    }));
+  }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);
