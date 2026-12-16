@@ -8,6 +8,8 @@ import { createHmac } from 'node:crypto';
 import net from 'node:net';
 import dns from 'node:dns/promises';
 import { getStore, ApiError } from './store.mjs';
+import { listArchivePlayable, resolveArchiveBest, resolveArchiveEpisodes, VodError } from './vod-archive.mjs';
+import { VOD_CATEGORIES } from './vod-default.mjs';
 
 function readRawFrom(ctx) { return ctx.raw(); }
 async function json(ctx) {
@@ -202,6 +204,79 @@ async function messagesRoute(method, path, ctx) {
   throw new ApiError(404, `Endpoint messages non pris en charge : ${method} ${path}`);
 }
 
+function vodView(v, extra = {}) {
+  return {
+    id: v.id, archiveId: v.archiveId, title: v.title, category: v.category || 'Films',
+    kind: v.kind || 'movie', year: v.year || null, license: v.license || null,
+    description: v.description || null, active: v.active !== false, sort: v.sort || 0,
+    thumbnail: `https://archive.org/services/img/${encodeURIComponent(v.archiveId)}`,
+    ageGated: /18\+\s*$/.test(String(v.category || '')),
+    ...extra,
+  };
+}
+function cleanVodInput(b = {}) {
+  const archiveId = String(b.archiveId ?? '').trim();
+  const title = String(b.title ?? '').trim().slice(0, 200);
+  if (!/^[A-Za-z0-9._-]{2,160}$/.test(archiveId)) throw new ApiError(400, 'Identifiant archive.org invalide');
+  if (!title) throw new ApiError(400, 'Titre requis');
+  return {
+    archiveId, title,
+    category: String(b.category ?? 'Films').trim().slice(0, 60) || 'Films',
+    kind: ['movie', 'series', 'short'].includes(b.kind) ? b.kind : 'movie',
+    year: b.year ? Number(b.year) || null : null,
+    license: b.license ? String(b.license).trim().slice(0, 200) : null,
+    description: b.description ? String(b.description).trim().slice(0, 2000) : null,
+    active: b.active === undefined ? true : !!b.active,
+    sort: Number(b.sort) || 0,
+  };
+}
+
+// --- VOD : catalogue (films, séries, animation, anime, classiques 18+) -------
+// Sources exclusivement légales et libres de DRM (domaine public / CC sur archive.org).
+async function vodRoute(method, path, ctx) {
+  const store = await getStore();
+  if (!ctx.uid) throw new ApiError(401, 'Authentification requise (X-User-Id manquant)');
+  const sub = (path.replace(/^\/(api|omnix)\/vod/, '').replace(/\/+$/, '') || '/');
+  const q = ctx.query || {};
+
+  if ((sub === '/' || sub === '/items' || sub === '/catalog') && method === 'GET') {
+    const items = await store.listVod({ category: q.category || undefined, q: q.q || undefined });
+    return { categories: VOD_CATEGORIES, items: items.map((v) => vodView(v)) };
+  }
+  if (sub === '/categories' && method === 'GET') return { categories: VOD_CATEGORIES };
+
+  // Résolution de la source lisible : renvoie l’URL MP4 (et la liste des épisodes pour une série).
+  const rv = sub.match(/^\/items\/([^/]+)\/resolve$/);
+  if (rv && method === 'POST') {
+    const b = await json(ctx);
+    const item = await store.getVod(rv[1]);
+    if (!item) throw new ApiError(404, 'Œuvre VOD introuvable');
+    if (item.active === false) throw new ApiError(403, 'Œuvre désactivée');
+    try {
+      if (item.kind === 'series' || b.episode !== undefined) {
+        const r = await resolveArchiveEpisodes(item.archiveId, b.episode);
+        const list = r.episodes;
+        const chosen = r.chosen || (list.length ? { index: 1, name: list[0].name, url: list[0].url } : null);
+        if (!chosen) throw new ApiError(404, 'Aucun fichier lisible pour cette œuvre');
+        return { id: item.id, title: item.title, url: chosen.url, name: chosen.name, episode: chosen.index, episodes: list, kind: item.kind };
+      }
+      const best = await resolveArchiveBest(item.archiveId);
+      if (!best) throw new ApiError(404, 'Aucun fichier lisible pour cette œuvre');
+      return { id: item.id, title: item.title, url: best.url, name: best.name, format: best.format, size: best.size, duration: best.duration, kind: item.kind };
+    } catch (e) {
+      if (e instanceof VodError) throw new ApiError(e.status, e.message);
+      throw e;
+    }
+  }
+  const gt = sub.match(/^\/items\/([^/]+)$/);
+  if (gt && method === 'GET') {
+    const item = await store.getVod(gt[1]);
+    if (!item) throw new ApiError(404, 'Œuvre VOD introuvable');
+    return vodView(item);
+  }
+  throw new ApiError(404, `VOD : ${method} ${path}`);
+}
+
 async function adminRoute(method, path, ctx) {
   const store = await getStore();
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
@@ -331,6 +406,45 @@ async function adminRoute(method, path, ctx) {
     if (method === 'PUT') { const b = await json(ctx); return await store.updateChannelCatalog(ccm[1], b); }
     if (method === 'DELETE') { await store.deleteChannelCatalog(ccm[1]); return { ok: true }; }
   }
+  // --- VOD (gestion) ---------------------------------------------------------
+  if (sub === '/vod' && method === 'GET') {
+    const items = await store.listVod({ includeInactive: true, category: ctx.query?.category || undefined });
+    return items.map((v) => vodView(v));
+  }
+  if (sub === '/vod' && method === 'POST') {
+    const v = await store.createVod(cleanVodInput(await json(ctx)));
+    return vodView(v);
+  }
+  if (sub === '/vod/probe' && method === 'GET') {
+    const id = String(ctx.query?.archiveId || '').trim();
+    try { const best = await resolveArchiveBest(id); const list = await listArchivePlayable(id); return { archiveId: id, playable: !!best, best, count: list.length }; }
+    catch (e) { if (e instanceof VodError) throw new ApiError(e.status, e.message); throw e; }
+  }
+  const vm = sub.match(/^\/vod\/([^/]+)$/);
+  if (vm) {
+    const id = vm[1];
+    if (method === 'PATCH' || method === 'PUT') {
+      const b = await json(ctx);
+      const patch = {};
+      if (b.title !== undefined) patch.title = String(b.title).trim().slice(0, 200);
+      if (b.category !== undefined) patch.category = String(b.category).trim().slice(0, 60) || 'Films';
+      if (b.kind !== undefined) patch.kind = b.kind;
+      if (b.year !== undefined) patch.year = b.year ? Number(b.year) || null : null;
+      if (b.license !== undefined) patch.license = b.license ? String(b.license).trim().slice(0, 200) : null;
+      if (b.description !== undefined) patch.description = b.description ? String(b.description).trim().slice(0, 2000) : null;
+      if (b.active !== undefined) patch.active = !!b.active;
+      if (b.sort !== undefined) patch.sort = Number(b.sort) || 0;
+      const v = await store.updateVod(id, patch);
+      if (!v) throw new ApiError(404, 'Œuvre VOD introuvable');
+      return vodView(v);
+    }
+    if (method === 'DELETE') {
+      const ok = await store.deleteVod(id);
+      if (!ok) throw new ApiError(404, 'Œuvre VOD introuvable');
+      return { ok: true };
+    }
+  }
+
   // Demandes de chaînes : lecture + changement de statut (admin)
   if (sub === '/channel-requests' && method === 'GET') return await store.listChannelRequests();
   const rm = sub.match(/^\/channel-requests\/([^/]+)$/);
@@ -354,6 +468,7 @@ export async function routeApi(method, path, ctx) {
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);
+  if (path.startsWith('/api/vod') || path.startsWith('/omnix/vod')) return await vodRoute(method, path, ctx);
   throw new ApiError(404, 'Introuvable');
 }
 

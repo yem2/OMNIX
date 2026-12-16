@@ -27,6 +27,9 @@ export const E = {
   totpStatus: 'auth/me-totp/status', totpSetup: 'auth/me-totp/setup', totpVerify: 'auth/me-totp/verify', totpDisable: 'auth/me-totp/disable',
   dataExport: 'users/me/data-export', deletion: 'users/me/deletion-request', // GET / POST / DELETE
   tvChannels: 'tv/live/channels', tvResolve: 'tv/live/resolve',       // GET ?group -> {items:[{name,group,logo,playUrl}]} | POST {playUrl,quality} -> {url}
+  vodItems: 'vod/items',                                             // GET ?category&q -> {categories,items}
+  vodResolve: (id: string) => `vod/items/${id}/resolve`,             // POST {episode?} -> {url, episodes?}
+  adminVod: 'admin/vod', adminVodItem: (id: string) => `admin/vod/${id}`, adminVodProbe: 'admin/vod/probe',
   suggestions: 'users/suggestions',
   notifications: 'notifications',                       // GET ?page&limit
   readAll: 'notifications/read-all',                    // PATCH

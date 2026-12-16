@@ -49,6 +49,7 @@ export class MemoryStore {
     this.channels = new Map();
     this.channelCatalog = new Map();
     this.channelRequests = new Map();
+    this.vod = new Map();
     this.settings = { maintenance: false, signupOpen: true, broadcastBanner: true };
   }
   upsertUser(u) {
@@ -256,6 +257,7 @@ export class MemoryStore {
       messages: [...this.convs.values()].reduce((a, c) => a + c.messages.length, 0),
       broadcasts: this.broadcasts.length,
       channels: this.channels.size,
+      vod: this.vod.size,
       storage: 'memory',
       storageError: _storageError,
     };
@@ -332,6 +334,54 @@ export class MemoryStore {
     const r = this.channelRequests.get(id); if (!r) throw new ApiError(404, 'Demande introuvable');
     r.status = status; return r;
   }
+
+  // --- VOD (films / séries / animation / anime / classiques 18+) -------------
+  listVod({ category, q, includeInactive = false } = {}) {
+    let arr = [...this.vod.values()];
+    if (!includeInactive) arr = arr.filter((v) => v.active !== false);
+    if (category) arr = arr.filter((v) => v.category === category);
+    if (q) { const t = String(q).toLowerCase(); arr = arr.filter((v) => `${v.title} ${v.description || ''}`.toLowerCase().includes(t)); }
+    arr.sort((a, b) => (a.sort - b.sort) || String(a.title).localeCompare(String(b.title)));
+    return arr.map((v) => ({ ...v }));
+  }
+  getVod(id) { const v = this.vod.get(id); return v ? { ...v } : null; }
+  findVodByArchive(archiveId) {
+    for (const v of this.vod.values()) if (v.archiveId === archiveId) return { ...v };
+    return null;
+  }
+  createVod({ archiveId, title, category = 'Films', kind = 'movie', year = null, license = null, description = null, active = true, sort = 0 }) {
+    if (this.findVodByArchive(archiveId)) throw new ApiError(409, 'Cette œuvre est déjà au catalogue VOD');
+    const id = randomUUID(); const now = new Date().toISOString();
+    const v = {
+      id, archiveId, title, category: category || 'Films', kind: kind || 'movie',
+      year: year ? Number(year) : null, license: license || null, description: description || null,
+      active: active !== false, sort: Number(sort) || 0, createdAt: now, updatedAt: now,
+    };
+    this.vod.set(id, v);
+    return { ...v };
+  }
+  updateVod(id, patch = {}) {
+    const v = this.vod.get(id); if (!v) return null;
+    for (const k of ['title', 'category', 'kind', 'license', 'description', 'active', 'sort']) if (patch[k] !== undefined) v[k] = patch[k];
+    if (patch.year !== undefined) v.year = patch.year ? Number(patch.year) : null;
+    if (patch.category === '' || patch.category === undefined && v.category === '') v.category = 'Films';
+    v.updatedAt = new Date().toISOString();
+    return { ...v };
+  }
+  deleteVod(id) { return this.vod.delete(id); }
+  /** Ajoute les entrées manquantes du catalogue VOD (par archiveId), une fois par version. */
+  async ensureVodSeeded(defaults = [], version = 1) {
+    if ((Number(this.settings.vodCatalogVersion) || 0) >= version) return 0;
+    let added = 0;
+    for (const it of defaults) {
+      if (!it || !it.archiveId || !it.title) continue;
+      if (this.findVodByArchive(it.archiveId)) continue;
+      this.createVod(it);
+      added++;
+    }
+    this.settings = { ...this.settings, vodCatalogVersion: version };
+    return added;
+  }
 }
 
 class PgStore {
@@ -359,6 +409,8 @@ class PgStore {
       CREATE TABLE IF NOT EXISTS tv_channels (id TEXT PRIMARY KEY, name TEXT NOT NULL, grp TEXT, logo TEXT, play_url TEXT NOT NULL, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
       CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, created_at);
       CREATE INDEX IF NOT EXISTS tv_channels_group_idx ON tv_channels(grp);
+      CREATE TABLE IF NOT EXISTS vod_items (id TEXT PRIMARY KEY, archive_id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, category TEXT DEFAULT 'Films', kind TEXT DEFAULT 'movie', year INT, license TEXT, description TEXT, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
+      CREATE INDEX IF NOT EXISTS vod_items_cat_idx ON vod_items(category);
     `);
     // Colonnes de santé des chaînes TV (idempotent)
     await this.pool.query("ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS health TEXT DEFAULT 'unknown'");
@@ -639,7 +691,8 @@ class PgStore {
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
     const tv = await this.pool.query('SELECT COUNT(*) AS n FROM tv_channels');
-    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n), storage: 'postgres', storageError: _storageError };
+    const vd = await this.pool.query('SELECT COUNT(*) AS n FROM vod_items').catch(() => ({ rows: [{ n: 0 }] }));
+    return { users: Number(u.rows[0].n), conversations: Number(c.rows[0].n), messages: Number(m.rows[0].n), broadcasts: Number(b.rows[0].n), channels: Number(tv.rows[0].n), vod: Number(vd.rows[0].n), storage: 'postgres', storageError: _storageError };
   }
   async recentActivity(limit = 20) {
     const { rows } = await this.pool.query(
@@ -739,10 +792,101 @@ class PgStore {
     const { rows } = await this.pool.query('SELECT * FROM channel_requests WHERE id=$1', [id]);
     return rows[0];
   }
+
+  // --- VOD (films / séries / animation / anime / classiques 18+) -------------
+  static pgVod(r) {
+    return {
+      id: r.id, archiveId: r.archive_id, title: r.title, category: r.category || 'Films',
+      kind: r.kind || 'movie', year: r.year ? Number(r.year) : null, license: r.license || null,
+      description: r.description || null, active: r.active !== false, sort: Number(r.sort) || 0,
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+      updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+    };
+  }
+  async listVod({ category, q, includeInactive = false } = {}) {
+    const conds = []; const params = [];
+    if (!includeInactive) conds.push('active=true');
+    if (category) { params.push(category); conds.push(`category=$${params.length}`); }
+    if (q) { params.push(`%${String(q)}%`); conds.push(`(title ILIKE $${params.length} OR COALESCE(description,'') ILIKE $${params.length})`); }
+    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const { rows } = await this.pool.query(`SELECT * FROM vod_items ${where} ORDER BY sort ASC, title ASC`, params);
+    return rows.map((r) => PgStore.pgVod(r));
+  }
+  async getVod(id) {
+    const { rows } = await this.pool.query('SELECT * FROM vod_items WHERE id=$1', [id]);
+    return rows[0] ? PgStore.pgVod(rows[0]) : null;
+  }
+  async findVodByArchive(archiveId) {
+    const { rows } = await this.pool.query('SELECT * FROM vod_items WHERE archive_id=$1 LIMIT 1', [archiveId]);
+    return rows[0] ? PgStore.pgVod(rows[0]) : null;
+  }
+  async createVod({ archiveId, title, category = 'Films', kind = 'movie', year = null, license = null, description = null, active = true, sort = 0 }) {
+    if (await this.findVodByArchive(archiveId)) throw new ApiError(409, 'Cette œuvre est déjà au catalogue VOD');
+    const id = randomUUID();
+    await this.pool.query(
+      'INSERT INTO vod_items (id, archive_id, title, category, kind, year, license, description, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [id, archiveId, title, category || 'Films', kind || 'movie', year ? Number(year) : null, license || null, description || null, active !== false, Number(sort) || 0]
+    );
+    return await this.getVod(id);
+  }
+  async updateVod(id, patch = {}) {
+    const cur = await this.getVod(id); if (!cur) return null;
+    const next = {
+      title: patch.title !== undefined ? patch.title : cur.title,
+      category: patch.category !== undefined ? (patch.category || 'Films') : cur.category,
+      kind: patch.kind !== undefined ? patch.kind : cur.kind,
+      year: patch.year !== undefined ? (patch.year ? Number(patch.year) : null) : cur.year,
+      license: patch.license !== undefined ? patch.license : cur.license,
+      description: patch.description !== undefined ? patch.description : cur.description,
+      active: patch.active !== undefined ? patch.active : cur.active,
+      sort: patch.sort !== undefined ? patch.sort : cur.sort,
+    };
+    await this.pool.query(
+      'UPDATE vod_items SET title=$2, category=$3, kind=$4, year=$5, license=$6, description=$7, active=$8, sort=$9, updated_at=now() WHERE id=$1',
+      [id, next.title, next.category, next.kind, next.year, next.license, next.description, next.active, next.sort]
+    );
+    return await this.getVod(id);
+  }
+  async deleteVod(id) {
+    const r = await this.pool.query('DELETE FROM vod_items WHERE id=$1', [id]);
+    return (r.rowCount || 0) > 0;
+  }
+  async ensureVodSeeded(defaults = [], version = 1) {
+    const cur = await this.pool.query("SELECT value FROM settings WHERE key='vod_catalog_version'");
+    if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('omnix_vod_seed'))");
+      let added = 0;
+      for (const it of defaults) {
+        if (!it || !it.archiveId || !it.title) continue;
+        const ex = await client.query('SELECT 1 FROM vod_items WHERE archive_id=$1 LIMIT 1', [it.archiveId]);
+        if (ex.rows.length) continue;
+        await client.query(
+          'INSERT INTO vod_items (id, archive_id, title, category, kind, year, license, description, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [randomUUID(), it.archiveId, it.title, it.category || 'Films', it.kind || 'movie', it.year || null, it.license || null, it.description || null, it.active !== false, Number(it.sort) || 0]
+        );
+        added++;
+      }
+      await client.query(
+        "INSERT INTO settings (key, value) VALUES ('vod_catalog_version', $1) ON CONFLICT (key) DO UPDATE SET value=$1",
+        [JSON.stringify(version)]
+      );
+      await client.query('COMMIT');
+      return added;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
 }
 
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE } from './channels-default.mjs';
+import { DEFAULT_VOD, VOD_CATALOG_VERSION } from './vod-default.mjs';
 
 let _store;
 /** Dernière erreur de bascule mémoire (exposée dans /admin/stats pour diagnostic). */
@@ -757,6 +901,8 @@ export async function getStore() {
       catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
       try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
       catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
+      try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
+      catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
       return _store;
     }
     catch (e) { _storageError = String(e?.message || e); console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
@@ -767,5 +913,7 @@ export async function getStore() {
   catch (e) { console.error('[omnix] Seed catalogue TV impossible :', e.message); }
   try { const n = await _store.applyCatalogFixes(); if (n) console.log(`[omnix] Catalogue TV corrigé (${n} entrées)`); }
   catch (e) { console.error('[omnix] Correction catalogue TV impossible :', e.message); }
+  try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
+  catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
   return _store;
 }

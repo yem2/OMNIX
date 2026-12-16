@@ -145,7 +145,7 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
         {live && status === 'ok' && !loading && <span className="live"><i />EN DIRECT</span>}
         {live && behind && <button className="btn golive" onClick={goLive}>Revenir au direct</button>}
       </div>
-      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Cette chaîne est momentanément indisponible. Choisissez une autre chaîne ou réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
+      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Ce contenu est momentanément indisponible. Choisissez un autre contenu ou réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
     </>
   );
 });

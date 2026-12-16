@@ -16,7 +16,8 @@ type CH = { id: string; name?: string; category?: string | null; original_url?: 
 type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Ch = { id: string; name: string; group?: string; logo?: string | null; playUrl: string; active?: boolean; sort?: number; health?: string; lastError?: string | null; checkedAt?: string | null };
-type Tab = 'overview' | 'clients' | 'tv' | 'channels' | 'broadcasts' | 'settings';
+type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'settings';
+type VItem = { id: string; archiveId: string; title: string; category: string; kind: string; year?: number | null; license?: string | null; description?: string | null; active?: boolean; sort?: number; thumbnail?: string };
 
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
 const initialsOf = (n?: string) => { const p = (n || '').trim().split(/\s+/); return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?'; };
@@ -43,20 +44,26 @@ export default function Admin() {
   const [chs, setChs] = useState<Ch[]>([]);
   const [chName, setChName] = useState(''); const [chGroup, setChGroup] = useState(''); const [chLogo, setChLogo] = useState(''); const [chUrl, setChUrl] = useState('');
   const [m3u, setM3u] = useState(''); const [chErr, setChErr] = useState(''); const [chOk, setChOk] = useState('');
+  const [vods, setVods] = useState<VItem[]>([]);
+  const [vArch, setVArch] = useState(''); const [vTitle, setVTitle] = useState(''); const [vCat, setVCat] = useState('Films'); const [vKind, setVKind] = useState('movie');
+  const [vYear, setVYear] = useState(''); const [vDesc, setVDesc] = useState('');
+  const [vErr, setVErr] = useState(''); const [vOk, setVOk] = useState(''); const [vBusy, setVBusy] = useState(false);
 
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [s, m, u, a, b, tv, ch, cr, st] = await Promise.all([
+      const [s, m, u, a, b, tv, ch, cr, st, vd] = await Promise.all([
         api<any>(E.adminStats), api<any>(E.adminMetrics), api<any>(E.adminUsers),
         api<any>(E.adminActivity), api<any>(E.adminBroadcasts), api<any>(E.adminChannels).catch(() => []),
         api<any>(E.adminChannelCatalog).catch(() => []),
         api<any>(E.adminChannelRequests).catch(() => []), api<any>(E.adminSettings),
+        api<any>(E.adminVod).catch(() => []),
       ]);
       setStats(s); setMetrics(m || null); setUsers(Array.isArray(u) ? u : []);
       setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []);
       setChs(Array.isArray(tv) ? tv : []);
       setChannels(Array.isArray(ch) ? ch : []); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
+      setVods(Array.isArray(vd) ? vd : []);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
   useEffect(() => { if (user) load(); }, [user, load]);
@@ -125,6 +132,30 @@ export default function Admin() {
     catch (e: any) { setChErr(e?.message || 'Suppression impossible'); }
   };
 
+  // --- VOD ---
+  const addVod = async (e: React.FormEvent) => {
+    e.preventDefault(); setVErr(''); setVOk('');
+    try {
+      await api(E.adminVod, { method: 'POST', body: { archiveId: vArch.trim(), title: vTitle.trim(), category: vCat, kind: vKind, year: vYear ? Number(vYear) : null, description: vDesc || null } });
+      setVArch(''); setVTitle(''); setVYear(''); setVDesc(''); setVOk('Œuvre ajoutée au catalogue VOD.'); load();
+    } catch (e: any) { setVErr(e?.message || 'Ajout impossible'); }
+  };
+  const toggleVod = async (v: VItem) => {
+    try { await api(E.adminVodItem(v.id), { method: 'PATCH', body: { active: !v.active } }); setVods((l) => l.map((x) => (x.id === v.id ? { ...x, active: !v.active } : x))); }
+    catch (e: any) { setVErr(e?.message || 'Modification impossible'); }
+  };
+  const removeVod = async (v: VItem) => {
+    try { await api(E.adminVodItem(v.id), { method: 'DELETE' }); setVods((l) => l.filter((x) => x.id !== v.id)); }
+    catch (e: any) { setVErr(e?.message || 'Suppression impossible'); }
+  };
+  const probeVod = async () => {
+    if (!vArch.trim()) return; setVBusy(true); setVErr(''); setVOk('');
+    try {
+      const r = await api<any>(E.adminVodProbe, { query: { archiveId: vArch.trim() } });
+      setVOk(r?.playable ? `✓ Fichier lisible : ${r.best?.name} (${r.count} fichier(s) lisible(s))` : 'Aucun fichier MP4 lisible trouvé pour cet identifiant.');
+    } catch (e: any) { setVErr(e?.message || 'Vérification impossible'); } finally { setVBusy(false); }
+  };
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return users;
@@ -141,11 +172,12 @@ export default function Admin() {
     { id: 'overview', label: 'Supervision', icon: 'compass' },
     { id: 'clients', label: 'Clients', icon: 'users' },
     { id: 'tv', label: 'Chaînes TV', icon: 'tv' },
+    { id: 'vod', label: 'VOD', icon: 'play' },
     { id: 'channels', label: 'Chaînes & versions', icon: 'comment' },
     { id: 'broadcasts', label: 'Annonces', icon: 'fire' },
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -421,6 +453,64 @@ export default function Admin() {
             </div>
             {chs.length > 0 && <div style={{ marginTop: 12 }}><button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={clearChannels}>Tout supprimer</button></div>}
           </section>
+          </>
+        )}
+
+        {tab === 'vod' && (
+          <>
+            <section className="card" style={{ padding: 18 }}>
+              <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="play" size={18} /> Catalogue VOD <span style={{ fontSize: 12, color: 'var(--mut)', fontWeight: 500 }}>({vods.length})</span></h2>
+              {vErr && <p className="err" style={{ margin: '0 0 8px' }}>{vErr}</p>}
+              {vOk && <p className="muted" style={{ margin: '0 0 8px' }}>{vOk}</p>}
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16 }} className="admin-grid">
+                <form onSubmit={addVod} style={{ display: 'grid', gap: 10, alignContent: 'start' }}>
+                  <b style={{ fontSize: 14 }}>Ajouter une œuvre (archive.org)</b>
+                  <div className="row">
+                    <input value={vArch} onChange={(e) => setVArch(e.target.value)} placeholder="Identifiant archive.org (ex. his_girl_friday)" style={inp} />
+                    <button type="button" className="btn ghost" disabled={vBusy || !vArch.trim()} onClick={probeVod}>{vBusy ? '…' : 'Vérifier'}</button>
+                  </div>
+                  <input value={vTitle} onChange={(e) => setVTitle(e.target.value)} placeholder="Titre affiché" style={inp} />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: 10 }}>
+                    <select value={vCat} onChange={(e) => setVCat(e.target.value)} style={inp}>
+                      {['Films', 'Séries', 'Animation', 'Anime', 'Classiques 18+'].map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                    <select value={vKind} onChange={(e) => setVKind(e.target.value)} style={inp}>
+                      <option value="movie">Film</option><option value="series">Série</option><option value="short">Court-métrage</option>
+                    </select>
+                    <input value={vYear} onChange={(e) => setVYear(e.target.value)} placeholder="Année" inputMode="numeric" style={inp} />
+                  </div>
+                  <input value={vDesc} onChange={(e) => setVDesc(e.target.value)} placeholder="Description (optionnel)" style={inp} />
+                  <button className="btn" disabled={!vArch.trim() || !vTitle.trim()}>Ajouter à la VOD</button>
+                  <small className="muted">Seules les œuvres du domaine public / sous licence libre sans DRM (archive.org) sont autorisées. Les catalogues payants (Crunchyroll, Canal+…) ne sont pas intégrables.</small>
+                </form>
+                <div style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+                  <b style={{ fontSize: 14 }}>Repères</b>
+                  <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                    La catégorie <b>Classiques 18+</b> est masquée côté utilisateur jusqu’à confirmation d’âge (stockée dans le navigateur).
+                    Les séries exposent automatiquement la liste de leurs épisodes lisibles.
+                  </p>
+                  <a className="btn ghost" href="/vod" target="_blank" rel="noopener" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>Ouvrir la page VOD ↗</a>
+                </div>
+              </div>
+              <div style={{ overflowX: 'auto', marginTop: 16 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+                  <thead><tr style={{ textAlign: 'left', color: 'var(--mut)' }}><th style={th}>Œuvre</th><th style={th}>Catégorie</th><th style={th}>Type</th><th style={th}>Année</th><th style={th}>Active</th><th style={th}></th></tr></thead>
+                  <tbody>
+                    {vods.map((v) => (
+                      <tr key={v.id} style={{ borderTop: '1px solid var(--line)' }}>
+                        <td style={td}><b>{v.title}</b><div><code style={{ fontSize: 11, color: 'var(--mut)' }}>{v.archiveId}</code></div></td>
+                        <td style={td}>{v.category}</td>
+                        <td style={td}>{v.kind === 'series' ? 'Série' : v.kind === 'short' ? 'Court' : 'Film'}</td>
+                        <td style={td}>{v.year || '—'}</td>
+                        <td style={td}><div style={{ width: 96 }}><Toggle label={v.active ? 'Oui' : 'Non'} on={!!v.active} onClick={() => toggleVod(v)} /></div></td>
+                        <td style={td}><button className="btn ghost" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => removeVod(v)}>Supprimer</button></td>
+                      </tr>
+                    ))}
+                    {vods.length === 0 && <tr><td style={td} colSpan={6} className="muted">Aucune œuvre VOD pour l’instant.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </>
         )}
 
