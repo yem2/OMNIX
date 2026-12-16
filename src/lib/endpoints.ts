@@ -65,5 +65,7 @@ export const E = {
   adminChannelRequest: (id: string) => `admin/channel-requests/${id}`,
   adminChannelCatalog: 'admin/channel-catalog',
   adminChannelCatalogItem: (id: string) => `admin/channel-catalog/${id}`,
+  adminChannelCatalogCheck: (id: string) => `admin/channel-catalog/${id}/check`,
+  adminChannelCatalogCheckAll: 'admin/channel-catalog/check-all',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
 };

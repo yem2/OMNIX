@@ -319,6 +319,9 @@ async function adminRoute(method, path, ctx) {
   // Les chaînes TV lisibles en direct vivent dans `tv_channels` sous /admin/channels.
   if (sub === '/channel-catalog' && method === 'GET') return await store.listChannelCatalog();
   if (sub === '/channel-catalog' && method === 'POST') { const b = await json(ctx); return { id: await store.createChannelCatalog(b) }; }
+  if (sub === '/channel-catalog/check-all' && method === 'POST') return await store.checkAllChannelCatalog();
+  const cchk = sub.match(/^\/channel-catalog\/([^/]+)\/check$/);
+  if (cchk && method === 'POST') return await store.checkChannelCatalog(cchk[1]);
   const ccm = sub.match(/^\/channel-catalog\/([^/]+)$/);
   if (ccm) {
     if (method === 'PUT') { const b = await json(ctx); return await store.updateChannelCatalog(ccm[1], b); }

@@ -10,6 +10,37 @@ export class ApiError extends Error { constructor(status, message) { super(messa
 
 function ymd(d) { const x = new Date(d); return `${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 
+// --- Santé des chaînes (catalogue « versions ») : sonde une URL de flux ---
+async function probeHealthUrl(url) {
+  if (!url) return { ok: false, error: 'Aucune URL configurée' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    let res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: ctrl.signal, headers: { 'user-agent': 'OMNIX-Health/1.0' } });
+    if (res.status < 400) return { ok: true, status: res.status };
+    res = await fetch(url, { method: 'GET', redirect: 'follow', signal: ctrl.signal, headers: { 'user-agent': 'OMNIX-Health/1.0', range: 'bytes=0-0' } });
+    if (res.status < 400) return { ok: true, status: res.status };
+    return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, error: e.name === 'AbortError' ? 'Délai de réponse dépassé' : (e.message || 'Erreur réseau') };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function evaluateChannelHealth(ch) {
+  const urls = [ch.original_url, ch.french_url].filter(Boolean);
+  if (!urls.length) return { status: 'unavailable', last_error: 'Aucune URL configurée', checked_at: new Date().toISOString() };
+  const results = [];
+  for (const u of urls) results.push(await probeHealthUrl(u));
+  const ok = results.find((r) => r.ok);
+  if (ok) {
+    const bad = results.filter((r) => !r.ok);
+    return { status: 'working', last_error: bad.length ? `Attention : ${bad.map((b) => b.error).join(' ; ')}` : null, checked_at: new Date().toISOString() };
+  }
+  return { status: 'broken', last_error: results.map((r) => r.error).join(' ; ') || 'Erreur inconnue', checked_at: new Date().toISOString() };
+}
+
 export class MemoryStore {
   constructor() {
     this.users = new Map();
@@ -226,7 +257,7 @@ export class MemoryStore {
   listChannelCatalog() { return [...this.channelCatalog.values()]; }
   createChannelCatalog({ name, category, originalUrl, frenchUrl }) {
     const id = randomUUID();
-    this.channelCatalog.set(id, { id, name: name || '', category: category || null, original_url: originalUrl || null, french_url: frenchUrl || null, has_original: !!originalUrl, has_french: !!frenchUrl, status: 'active', created_at: new Date().toISOString() });
+    this.channelCatalog.set(id, { id, name: name || '', category: category || null, original_url: originalUrl || null, french_url: frenchUrl || null, has_original: !!originalUrl, has_french: !!frenchUrl, status: 'unknown', last_error: null, checked_at: null, created_at: new Date().toISOString() });
     return id;
   }
   updateChannelCatalog(id, patch) {
@@ -235,9 +266,27 @@ export class MemoryStore {
     if (patch.category !== undefined) c.category = patch.category;
     if (patch.originalUrl !== undefined) { c.original_url = patch.originalUrl || null; c.has_original = !!patch.originalUrl; }
     if (patch.frenchUrl !== undefined) { c.french_url = patch.frenchUrl || null; c.has_french = !!patch.frenchUrl; }
+    if (patch.status !== undefined) c.status = patch.status;
+    if (patch.last_error !== undefined) c.last_error = patch.last_error;
+    if (patch.checked_at !== undefined) c.checked_at = patch.checked_at;
     return c;
   }
   deleteChannelCatalog(id) { this.channelCatalog.delete(id); return { ok: true }; }
+  async checkChannelCatalog(id) {
+    const c = this.channelCatalog.get(id); if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    const h = await evaluateChannelHealth(c);
+    c.status = h.status; c.last_error = h.last_error; c.checked_at = h.checked_at;
+    return c;
+  }
+  async checkAllChannelCatalog() {
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
+    for (const c of this.channelCatalog.values()) {
+      const h = await evaluateChannelHealth(c);
+      c.status = h.status; c.last_error = h.last_error; c.checked_at = h.checked_at;
+      summary.checked++; summary[h.status] = (summary[h.status] || 0) + 1;
+    }
+    return summary;
+  }
 
   // --- Demandes de chaînes ---
   listChannelRequests() { return [...this.channelRequests.values()]; }
@@ -278,6 +327,10 @@ class PgStore {
       CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id, created_at);
       CREATE INDEX IF NOT EXISTS tv_channels_group_idx ON tv_channels(grp);
     `);
+    // Colonnes de santé du catalogue (idempotent)
+    await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS last_error TEXT');
+    await this.pool.query('ALTER TABLE channels ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ');
+    await this.pool.query("UPDATE channels SET status='unknown' WHERE status IS NULL OR status='active'");
   }
   async upsertUser(u) {
     if (!u || !u.id) return null;
@@ -565,8 +618,8 @@ class PgStore {
   async listChannelCatalog() { const { rows } = await this.pool.query('SELECT * FROM channels ORDER BY created_at DESC'); return rows; }
   async createChannelCatalog(b) {
     const id = randomUUID();
-    await this.pool.query('INSERT INTO channels (id,name,category,original_url,french_url,has_original,has_french) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [id, b.name || null, b.category || null, b.originalUrl || null, b.frenchUrl || null, !!b.originalUrl, !!b.frenchUrl]);
+    await this.pool.query('INSERT INTO channels (id,name,category,original_url,french_url,has_original,has_french,status,last_error,checked_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [id, b.name || null, b.category || null, b.originalUrl || null, b.frenchUrl || null, !!b.originalUrl, !!b.frenchUrl, b.status || 'unknown', null, null]);
     return id;
   }
   async updateChannelCatalog(id, patch) {
@@ -576,6 +629,9 @@ class PgStore {
     if (patch.category !== undefined) add('category', patch.category);
     if (patch.originalUrl !== undefined) { add('original_url', patch.originalUrl || null); add('has_original', !!patch.originalUrl); }
     if (patch.frenchUrl !== undefined) { add('french_url', patch.frenchUrl || null); add('has_french', !!patch.frenchUrl); }
+    if (patch.status !== undefined) add('status', patch.status);
+    if (patch.last_error !== undefined) add('last_error', patch.last_error);
+    if (patch.checked_at !== undefined) add('checked_at', patch.checked_at);
     if (!sets.length) { const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]); return rows[0]; }
     vals.push(id);
     await this.pool.query(`UPDATE channels SET ${sets.join(',')} WHERE id=$${i}`, vals);
@@ -583,6 +639,23 @@ class PgStore {
     return rows[0];
   }
   async deleteChannelCatalog(id) { await this.pool.query('DELETE FROM channels WHERE id=$1', [id]); return { ok: true }; }
+  async checkChannelCatalog(id) {
+    const { rows } = await this.pool.query('SELECT * FROM channels WHERE id=$1', [id]);
+    const c = rows[0]; if (!c) throw new ApiError(404, 'Chaîne introuvable');
+    const h = await evaluateChannelHealth(c);
+    await this.pool.query('UPDATE channels SET status=$2, last_error=$3, checked_at=$4 WHERE id=$1', [id, h.status, h.last_error, h.checked_at]);
+    return { ...c, ...h };
+  }
+  async checkAllChannelCatalog() {
+    const { rows } = await this.pool.query('SELECT * FROM channels');
+    const summary = { checked: 0, working: 0, broken: 0, unavailable: 0, unknown: 0 };
+    for (const c of rows) {
+      const h = await evaluateChannelHealth(c);
+      await this.pool.query('UPDATE channels SET status=$2, last_error=$3, checked_at=$4 WHERE id=$1', [c.id, h.status, h.last_error, h.checked_at]);
+      summary.checked++; summary[h.status] = (summary[h.status] || 0) + 1;
+    }
+    return summary;
+  }
 
   // --- Demandes de chaînes ---
   async listChannelRequests() { const { rows } = await this.pool.query('SELECT * FROM channel_requests ORDER BY created_at DESC'); return rows; }
