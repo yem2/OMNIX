@@ -10,6 +10,9 @@ import dns from 'node:dns/promises';
 import { getStore, ApiError } from './store.mjs';
 import { listArchivePlayable, resolveArchiveBest, resolveArchiveEpisodes, VodError } from './vod-archive.mjs';
 import { VOD_CATEGORIES } from './vod-default.mjs';
+import { MUSIC_CATEGORIES } from './music-default.mjs';
+import { listArchiveAudio, AudioError } from './archive-audio.mjs';
+import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
 
 function readRawFrom(ctx) { return ctx.raw(); }
 async function json(ctx) {
@@ -127,8 +130,50 @@ async function tvRoute(method, path, ctx) {
   const q = ctx.query || {};
 
   if ((sub === '/live/channels' || sub === '/channels') && method === 'GET') {
-    const items = await store.listChannels({ group: q.group || undefined });
-    return { items: items.map((c) => channelView(c)) };
+    // Le catalogue global + les chaînes envoyées DANS le compte de l'utilisateur.
+    const items = await store.listChannels({ group: q.group || undefined, ownerId: ctx.uid });
+    return { items: items.map((c) => channelView(c, { withPrivate: true })) };
+  }
+
+  // --- Demande de chaîne (tout utilisateur connecté) : le SaaS traite la demande ---
+  if ((sub === '/requests' || sub === '/channel-requests') && method === 'POST') {
+    const b = await json(ctx);
+    const channelName = String(b.channelName ?? b.name ?? '').trim().slice(0, 160);
+    const requestedUrl = String(b.requestedUrl ?? b.url ?? '').trim();
+    if (!channelName && !requestedUrl) throw new ApiError(400, 'Nom de la chaîne (ou son URL) requis');
+    let existing = null;
+    if (requestedUrl && validHttpUrl(requestedUrl)) {
+      assertPublicHost(requestedUrl);
+      existing = await store.findChannelByUrl(requestedUrl);
+    }
+    if (!existing && channelName) {
+      // Déjà au catalogue sous ce nom ? Alors la demande est immédiatement satisfaite.
+      const all = await store.listChannels({ includeInactive: false });
+      const norm = (x) => String(x || '').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+      const want = norm(channelName);
+      existing = all.find((c) => norm(c.name) === want) || all.find((c) => want.length >= 3 && norm(c.name).startsWith(want)) || null;
+    }
+    const id = await store.createChannelRequest({
+      channelName: channelName || (existing ? existing.name : null),
+      requestedUrl: requestedUrl || (existing ? existing.playUrl : null),
+      note: b.note ? String(b.note).slice(0, 500) : null,
+      language: b.language || 'original', requesterId: ctx.uid || null,
+    });
+    if (existing) {
+      // Traitement immédiat : la chaîne est déjà disponible → demande acceptée + envoi au compte.
+      const r = await store.setChannelRequestStatus(id, 'approved');
+      return { id, status: 'approved', available: true, accepted: true, channel: channelView(existing, { withPrivate: true }), request: r };
+    }
+    return { id, status: 'pending', available: false, accepted: false };
+  }
+  if ((sub === '/requests' || sub === '/channel-requests') && method === 'GET') {
+    const items = await store.listChannelRequestsFor(ctx.uid);
+    return { items };
+  }
+  // --- Mes chaînes : chaînes globales + chaînes personnelles envoyées dans le compte ---
+  if ((sub === '/my-channels' || sub === '/myChannels') && method === 'GET') {
+    const items = await store.listPersonalChannels(ctx.uid);
+    return { items: items.map((c) => channelView(c, { withPrivate: true })) };
   }
   if (sub === '/live/resolve' && method === 'POST') {
     const b = await json(ctx);
@@ -306,7 +351,21 @@ async function adminRoute(method, path, ctx) {
   // --- Chaînes TV (gestion) -------------------------------------------------
   if (sub === '/channels') {
     if (method === 'GET') { const items = await store.listChannels({ includeInactive: true }); return items.map((c) => channelView(c, { withPrivate: true })); }
-    if (method === 'POST') { const ch = await store.createChannel(cleanChannelInput(await json(ctx))); return channelView(ch, { withPrivate: true }); }
+    if (method === 'POST') {
+      const ch = await store.createChannel(cleanChannelInput(await json(ctx)));
+      // Traitement des demandes en attente : toute demande portant ce nom (ou cette URL) est acceptée.
+      try {
+        const pending = (await store.listChannelRequests()).filter((r) => r.status === 'pending');
+        const norm = (x) => String(x || '').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+        for (const r of pending) {
+          const a = norm(r.channel_name); const b = norm(ch.name);
+          const sameName = !!a && (a === b || (a.length >= 3 && b.startsWith(a)));
+          const sameUrl = r.requested_url && String(r.requested_url).trim() === ch.playUrl;
+          if (sameName || sameUrl) await store.setChannelRequestStatus(r.id, 'approved', { url: ch.playUrl });
+        }
+      } catch {}
+      return channelView(ch, { withPrivate: true });
+    }
     if (method === 'DELETE') { const n = await store.clearChannels(); return { deleted: n }; }
   }
   // --- Sonde de lecture : teste un flux DEPUIS le serveur (statut, CORS, 1er extrait) ---
@@ -445,11 +504,39 @@ async function adminRoute(method, path, ctx) {
     }
   }
 
+  // --- Musique (gestion) ---
+  if (sub === '/music' && method === 'GET') {
+    const items = await store.listMusic({ includeInactive: true, category: ctx.query?.category || undefined });
+    return items.map((m) => ({ id: m.id, archiveId: m.archiveId, title: m.title, artist: m.artist || null, category: m.category, license: m.license || null, description: m.description || null, active: m.active !== false, sort: m.sort || 0, thumbnail: `https://archive.org/services/img/${encodeURIComponent(m.archiveId)}` }));
+  }
+  if (sub === '/music' && method === 'POST') {
+    const b = await json(ctx);
+    const archiveId = String(b.archiveId ?? '').trim();
+    const title = String(b.title ?? '').trim().slice(0, 200);
+    if (!/^[A-Za-z0-9._-]{2,160}$/.test(archiveId)) throw new ApiError(400, 'Identifiant archive.org invalide');
+    if (!title) throw new ApiError(400, 'Titre requis');
+    const m = await store.createMusic({ archiveId, title, artist: b.artist || null, category: b.category || 'Classique', license: b.license || null, description: b.description || null, active: b.active === undefined ? true : !!b.active, sort: Number(b.sort) || 0 });
+    return { id: m.id, archiveId: m.archiveId, title: m.title, category: m.category };
+  }
+  const mmu = sub.match(/^\/music\/([^/]+)$/);
+  if (mmu && method === 'DELETE') { const ok = await store.deleteMusic(mmu[1]); if (!ok) throw new ApiError(404, 'Album introuvable'); return { ok: true }; }
+  if (sub === '/music/probe' && method === 'GET') {
+    const id = String(ctx.query?.archiveId || '').trim();
+    try { const tracks = await listArchiveAudio(id); return { archiveId: id, tracks: tracks.length, first: tracks[0] || null }; }
+    catch (e) { if (e instanceof AudioError) throw new ApiError(e.status, e.message); throw e; }
+  }
+
   // Demandes de chaînes : lecture + changement de statut (admin)
   if (sub === '/channel-requests' && method === 'GET') return await store.listChannelRequests();
   const rm = sub.match(/^\/channel-requests\/([^/]+)$/);
   if (rm) {
-    if (method === 'PUT') { const b = await json(ctx); return await store.setChannelRequestStatus(rm[1], b.status); }
+    if (method === 'PUT') {
+      const b = await json(ctx);
+      const extra = {};
+      if (b.url !== undefined) extra.url = String(b.url).trim();
+      if (b.note !== undefined) extra.note = b.note;
+      return await store.setChannelRequestStatus(rm[1], b.status, extra);
+    }
   }
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
@@ -461,6 +548,7 @@ export async function routeApi(method, path, ctx) {
     const chs = await (await getStore()).listChannels();
     return chs.map((c) => ({
       id: c.id, name: c.name, category: c.group || null, status: c.health || 'unknown',
+      logo: c.logo || null,
       playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0,
       last_error: c.lastError || null, checked_at: c.checkedAt || null,
     }));
@@ -483,6 +571,12 @@ export async function routeApi(method, path, ctx) {
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);
   if (path.startsWith('/api/vod') || path.startsWith('/omnix/vod')) return await vodRoute(method, path, ctx);
+  if (path.startsWith('/api/music') || path.startsWith('/omnix/music')) return await musicRoute(method, path, ctx);
+  if (path.startsWith('/api/news') || path.startsWith('/omnix/news')) return await newsRoute(method, path, ctx);
+  if (path.startsWith('/api/market') || path.startsWith('/omnix/market')) return await marketRoute(method, path, ctx);
+  if (path.startsWith('/api/communities') || path.startsWith('/omnix/communities')) return await communityRoute(method, path, ctx);
+  if (path.startsWith('/api/files') || path.startsWith('/omnix/files')) return await filesRoute(method, path, ctx);
+  if (path.startsWith('/api/calls') || path.startsWith('/omnix/calls')) return await callsRoute(method, path, ctx);
   throw new ApiError(404, 'Introuvable');
 }
 

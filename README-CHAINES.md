@@ -46,3 +46,42 @@
 
 ## Note
 `layout.tsx` de l'extrait d'origine était simplifié (sans Nav ni branding) ; dans OMNIX, le layout complet est conservé. `useRequireAuth` redirige vers `/login`.
+
+## Logos des chaînes
+- Chaque entrée de `DEFAULT_CHANNELS` porte un `logo` (URL HTTPS de l'image ; 107/108 chaînes — G-eye TV sans logo).
+- `CATALOG_VERSION = 7` + `CATALOG_LOGO_FIXES` : `applyCatalogFixes()` applique les logos aux bases déjà semées
+  (idempotent, une fois par version). Le logo est exposé par `/omnix/tv/live/channels`, `/omnix/tv/my-channels`
+  et `/omnix/tv/status`.
+- Repli dans l'interface (`/iptv`) : si le logo manque ou échoue à charger, une pastille colorée affiche les
+  initiales de la chaîne (couleur dérivée du nom) — la chaîne reste identifiable.
+
+## Demandes de chaînes traitées par le SaaS (chaîne envoyée dans le compte)
+- `POST /omnix/tv/requests { channelName, requestedUrl?, note?, language? }` (tout utilisateur connecté).
+  - Si la chaîne existe déjà (URL ou nom, tolérant aux accents/« (…) ») : la demande est **immédiatement acceptée**
+    (`status: 'approved', accepted: true`) et la chaîne apparaît dans « Mes chaînes ».
+  - Sinon la demande est `pending` ; OMNIX la traite :
+    - `PUT /omnix/admin/channel-requests/:id { status: 'approved', url }` crée la chaîne live (ou réutilise l'existante)
+      et lie `channel_requests.channel_id` ; le demandeur l'obtient via `GET /omnix/tv/my-channels`
+      (table `tv_channels.owner_id`, colonnes `channel_requests.processed_at/channel_id`).
+    - `POST /omnix/admin/channels { name, playUrl, … }` accepte automatiquement toute demande `pending` dont le nom
+      correspond.
+  - `GET /omnix/tv/requests` : suivi de SES demandes (statut, message). `GET /omnix/tv/my-channels` : chaînes
+    personnelles + chaînes issues de ses demandes acceptées.
+- Catalogue public (`GET /omnix/tv/live/channels` sans `ownerId`) : chaînes globales uniquement ; avec
+  l'utilisateur courant : globales + ses chaînes personnelles.
+- Le catalogue public `/omnix/tv/status` expose `logo`.
+
+## Musique, actualités, marketplace, communautés, stockage, appels
+- `GET /omnix/music/items` (catalogue `music_items`, seed `DEFAULT_MUSIC`), `GET /omnix/music/items/:id/tracks`,
+  `POST /omnix/music/items/:id/resolve { track? }` — pistes MP3 réelles résolues par `server/archive-audio.mjs`
+  (Musopen, Live Music Archive, LibriVox ; cache 6 h). Admin : `GET|POST|DELETE /omnix/admin/music`.
+- `GET /omnix/news/items?rubrique&source&q` — agrégat RSS public (Africanews, RFI Afrique, France 24, BBC Afrique), cache 10 min.
+- `GET|POST /omnix/market/listings`, `GET|PUT|DELETE /omnix/market/listings/:id` (collection `omnix_docs` `market`).
+- `GET|POST /omnix/communities/items`, `GET|DELETE /omnix/communities/items/:id`, `POST|DELETE …/join`,
+  `GET|POST …/posts` (collection `communities`).
+- `GET|POST /omnix/files/items`, `GET|PUT|DELETE /omnix/files/items/:id(+/download)` — stockage personnel (1,5 Mo/fichier,
+  quota 20 Mo, base64 dans `omnix_docs` `files`, propriétaire vérifié).
+- Signalisation d'appels sans WebSocket : `POST /omnix/calls/start`, `GET /omnix/calls/incoming`,
+  `GET|DELETE /omnix/calls/:id`, `POST /omnix/calls/:id/{accept,answer,ice,decline,hangup}` (collection `calls`).
+  Le client (`src/lib/calls.tsx`) utilise ce relais par polling ~1,2 s automatiquement quand
+  `NEXT_PUBLIC_REALTIME_URL` n'est pas défini ; le WebSocket `/ws/calls` reste prioritaire s'il est configuré.

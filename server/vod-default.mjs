@@ -7,9 +7,9 @@
 // Chaque entrée est identifiée par `archiveId` (identifiant archive.org). La résolution
 // du fichier MP4 réel est faite côté serveur (voir server/vod-archive.mjs) car tous les
 // items n'ont pas la même convention de nommage.
-export const VOD_CATALOG_VERSION = 1;
+export const VOD_CATALOG_VERSION = 2;
 
-export const VOD_CATEGORIES = ['Films', 'Séries', 'Animation', 'Anime', 'Classiques 18+'];
+export const VOD_CATEGORIES = ['Films', 'Action & Aventure', 'Séries', 'Animation', 'Anime', 'Documentaires', 'Classiques 18+'];
 
 // Catégories à accès restreint (avertissement 18+ côté interface).
 export const isVodAgeGated = (category) => /18\+\s*$/.test(String(category || ''));
@@ -36,6 +36,19 @@ export const DEFAULT_VOD = [
   { archiveId: 'CC_1916_10_02_ThePawnshop', title: 'Chaplin : The Pawnshop', category: 'Films', kind: 'short', year: 1916, license: 'Domaine public', description: 'Court-métrage de Charlie Chaplin (1916) tourné pour la Mutual Film Corporation.' },
   { archiveId: 'CC_1916_12_04_TheRink', title: 'Chaplin : The Rink', category: 'Films', kind: 'short', year: 1916, license: 'Domaine public', description: 'Court-métrage de Charlie Chaplin (1916) : Charlot patineur de salon.' },
   { archiveId: 'CC_1916_05_15_TheFloorwalker', title: 'Chaplin : The Floorwalker', category: 'Films', kind: 'short', year: 1916, license: 'Domaine public', description: 'Court-métrage de Charlie Chaplin (1916) dans un grand magasin.' },
+
+  // --- Action & Aventure (domaine public) ---
+  { archiveId: 'TheThiefOfBagdad1924', title: 'Le Voleur de Bagdad (The Thief of Bagdad)', category: 'Action & Aventure', kind: 'movie', year: 1924, license: 'Domaine public', description: 'Épopée fantastique de Raoul Walsh (1924) avec Douglas Fairbanks : un voleur de Bagdad part conquérir la main d’une princesse.' },
+  { archiveId: 'TheScarletPimpernel', title: 'Le Mouron rouge (The Scarlet Pimpernel)', category: 'Action & Aventure', kind: 'movie', year: 1934, license: 'Domaine public', description: 'Film d’aventure (1934) : un aristocrate anglais sauve des condamnés de la Terreur révolutionnaire.' },
+  { archiveId: 'ThePrisonerOfZenda', title: 'Le Prisonnier de Zenda (The Prisoner of Zenda)', category: 'Action & Aventure', kind: 'movie', year: 1922, license: 'Domaine public', description: 'Cape et épée (1922) : un gentleman prend la place du roi de Ruritanie.' },
+  { archiveId: 'TheMostDangerousGame', title: 'Les Chasses du comte Zaroff (The Most Dangerous Game)', category: 'Action & Aventure', kind: 'movie', year: 1932, license: 'Domaine public', description: 'Film d’aventure culte (1932) : un chasseur naufragé devient le gibier d’un comte sadique.' },
+  { archiveId: 'TheGeneral', title: 'Le Mécano de la Generale (The General)', category: 'Action & Aventure', kind: 'movie', year: 1927, license: 'Domaine public', description: 'Poursuite ferroviaire burlesque de Buster Keaton (1927).' },
+  { archiveId: 'TheLostWorld1925', title: 'Le Monde perdu (The Lost World)', category: 'Action & Aventure', kind: 'movie', year: 1925, license: 'Domaine public', description: 'Aventure à effets spéciaux (1925) : une expédition découvre des dinosaures sur un plateau isolé.' },
+  { archiveId: 'TheAdventuresOfRobinhood', title: 'Les Aventures de Robin des Bois (The Adventures of Robin Hood)', category: 'Action & Aventure', kind: 'movie', year: 1938, license: 'Domaine public', description: 'Cape et épée légendaire : Robin des Bois affronte le shérif de Nottingham.' },
+
+  // --- Documentaires (domaine public) ---
+  { archiveId: 'NanookOfTheNorth', title: 'Nanouk l’Esquimau (Nanook of the North)', category: 'Documentaires', kind: 'movie', year: 1922, license: 'Domaine public', description: 'Documentaire ethnographique fondateur de Robert Flaherty (1922).' },
+  { archiveId: 'BerlinSymphonyofaGreatCity', title: 'Berlin : Symphonie d’une grande ville', category: 'Documentaires', kind: 'movie', year: 1927, license: 'Domaine public', description: 'Documentaire expérimental de Walter Ruttmann (1927) sur une journée à Berlin.' },
 
   // --- Séries (épisodes multiples : l’interface propose le choix de l’épisode) ---
   { archiveId: 'theloneranger_201705', title: 'The Lone Ranger', category: 'Séries', kind: 'series', year: 1949, license: 'Domaine public', description: 'Série western classique (1949) : le justicier masqué et son fidèle Tonto.' },

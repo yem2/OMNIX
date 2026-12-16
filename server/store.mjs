@@ -50,6 +50,8 @@ export class MemoryStore {
     this.channelCatalog = new Map();
     this.channelRequests = new Map();
     this.vod = new Map();
+    this.music = new Map();
+    this.docs = new Map();
     this.settings = { maintenance: false, signupOpen: true, broadcastBanner: true };
   }
   upsertUser(u) {
@@ -154,23 +156,39 @@ export class MemoryStore {
     }));
   }
   // --- Chaînes TV (backend OMNIX) ------------------------------------------
-  listChannels({ group, includeInactive = false } = {}) {
+  listChannels({ group, includeInactive = false, ownerId = null } = {}) {
     let arr = [...this.channels.values()];
     if (!includeInactive) arr = arr.filter((c) => c.active !== false);
+    // Catalogue public = chaînes globales ; avec `ownerId` on ajoute les chaînes personnelles de cet utilisateur.
+    arr = ownerId ? arr.filter((c) => !c.ownerId || c.ownerId === ownerId) : arr.filter((c) => !c.ownerId);
     if (group) arr = arr.filter((c) => (c.group || 'Autres') === group);
     arr.sort((a, b) => (a.sort - b.sort) || String(a.name).localeCompare(String(b.name)));
     return arr.map((c) => ({ ...c }));
   }
   getChannel(id) { const c = this.channels.get(id); return c ? { ...c } : null; }
   findChannelByUrl(playUrl) {
-    for (const c of this.channels.values()) if (c.playUrl === playUrl) return { ...c };
-    return null;
+    // Priorité au catalogue global (chaîne publique) ; sinon la première correspondance personnelle.
+    let personal = null;
+    for (const c of this.channels.values()) {
+      if (c.playUrl !== playUrl) continue;
+      if (!c.ownerId) return { ...c };
+      personal = personal || c;
+    }
+    return personal ? { ...personal } : null;
   }
-  createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0 }) {
+  createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0, ownerId = null }) {
+    // Pas de doublon pour une chaîne personnelle (même propriétaire + même URL).
+    if (ownerId) {
+      const dup = [...this.channels.values()].find((c) => c.ownerId === ownerId && c.playUrl === playUrl);
+      if (dup) return { ...dup };
+      // Si la chaîne est déjà au catalogue global, inutile de créer un doublon personnel.
+      const glob = [...this.channels.values()].find((c) => !c.ownerId && c.playUrl === playUrl);
+      if (glob) return { ...glob };
+    }
     const id = randomUUID(); const now = new Date().toISOString();
     const c = {
       id, name, group: group || 'Autres', logo: logo || null, playUrl,
-      active: active !== false, sort: Number(sort) || 0,
+      active: active !== false, sort: Number(sort) || 0, ownerId: ownerId || null,
       health: 'unknown', lastError: null, checkedAt: null,
       createdAt: now, updatedAt: now,
     };
@@ -226,7 +244,7 @@ export class MemoryStore {
     return added;
   }
   /** Applique une fois par version les corrections d'URL du catalogue (remplacements + retraits). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES, logos = CATALOG_LOGO_FIXES) {
     if ((Number(this.settings.catalogVersion) || 0) >= version) return 0;
     const map = new Map(fixes.map((f) => [f.from, f.to]));
     const kill = new Set(remove);
@@ -242,6 +260,14 @@ export class MemoryStore {
       for (const c of this.channels.values()) {
         if (c.playUrl !== r.playUrl) continue;
         if (c.name !== r.name) { c.name = r.name; c.updatedAt = new Date().toISOString(); n++; }
+      }
+    }
+    // Logos des chaînes (idempotent : seulement si le logo diffère / manque).
+    for (const [url, logo] of Object.entries(logos || {})) {
+      if (!url || !logo) continue;
+      for (const c of this.channels.values()) {
+        if (c.playUrl !== url) continue;
+        if (c.logo !== logo) { c.logo = logo; c.updatedAt = new Date().toISOString(); n++; }
       }
     }
     // Ajout des chaînes manquantes (idempotent : ignorées si l'URL existe déjà).
@@ -378,18 +404,55 @@ export class MemoryStore {
     this.channelRequests.set(id, { id, channel_name: channelName || '', requested_url: requestedUrl || null, note: note || null, language: language || 'original', requester_id: requesterId || null, status: 'pending', created_at: new Date().toISOString() });
     return id;
   }
-  setChannelRequestStatus(id, status) {
+  setChannelRequestStatus(id, status, extra = {}) {
     const r = this.channelRequests.get(id); if (!r) throw new ApiError(404, 'Demande introuvable');
     r.status = status;
+    if (extra.url) r.requested_url = extra.url;
+    if (extra.note !== undefined) r.note = extra.note;
+    r.processed_at = new Date().toISOString();
     // Parité admin → utilisateurs : une demande approuvée avec URL devient une chaîne live.
     if (status === 'approved' && r.requested_url) {
       const url = String(r.requested_url).trim();
-      if (/^https?:\/\//i.test(url) && ![...this.channels.values()].some((c) => c.playUrl === url)) {
-        this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 });
+      if (/^https?:\/\//i.test(url)) {
+        const ex = [...this.channels.values()].find((c) => c.playUrl === url && !c.ownerId);
+        if (ex) {
+          // La chaîne est déjà au catalogue global : la demande est satisfaite et le
+          // demandeur y a accès (pas de doublon dans son compte).
+          r.channel_id = r.channel_id || ex.id;
+        } else {
+          const ch = this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 });
+          r.channel_id = ch.id;
+        }
       }
     }
     return r;
   }
+  listChannelRequestsFor(uid) { return [...this.channelRequests.values()].filter((r) => r.requester_id === uid); }
+  /** Chaînes envoyées dans le compte d'un utilisateur (ownerId) + chaînes globales issues de SES demandes acceptées. */
+  listPersonalChannels(uid) {
+    const approvedIds = new Set([...this.channelRequests.values()].filter((r) => r.requester_id === uid && r.status === 'approved' && r.channel_id).map((r) => r.channel_id));
+    const seen = new Set(); const out = [];
+    for (const c of this.channels.values()) {
+      if (c.ownerId !== uid && !approvedIds.has(c.id)) continue;
+      const k = c.playUrl; if (seen.has(k)) continue;
+      seen.add(k); out.push({ ...c });
+    }
+    return out;
+  }
+
+  // --- Documents génériques (marketplace, communautés, stockage, notes, signalisation d'appels) ---
+  async docList(collection) {
+    const out = [];
+    for (const [k, v] of this.docs) if (k.startsWith(collection + ':')) out.push({ ...v });
+    return out;
+  }
+  async docGet(collection, id) { const v = this.docs.get(collection + ':' + id); return v ? { ...v } : null; }
+  async docPut(collection, id, data) {
+    const key = collection + ':' + id; const prev = this.docs.get(key) || {};
+    const doc = { ...prev, ...data, id, createdAt: prev.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+    this.docs.set(key, doc); return { ...doc };
+  }
+  async docDelete(collection, id) { return this.docs.delete(collection + ':' + id); }
 
   // --- VOD (films / séries / animation / anime / classiques 18+) -------------
   listVod({ category, q, includeInactive = false } = {}) {
@@ -425,6 +488,38 @@ export class MemoryStore {
     return { ...v };
   }
   deleteVod(id) { return this.vod.delete(id); }
+  listMusic({ category, q, includeInactive = false } = {}) {
+    let arr = [...this.music.values()];
+    if (!includeInactive) arr = arr.filter((v) => v.active !== false);
+    if (category) arr = arr.filter((v) => v.category === category);
+    if (q) { const t = String(q).toLowerCase(); arr = arr.filter((v) => `${v.title} ${v.artist || ''} ${v.description || ''}`.toLowerCase().includes(t)); }
+    arr.sort((a, b) => (a.sort - b.sort) || String(a.title).localeCompare(String(b.title)));
+    return arr.map((v) => ({ ...v }));
+  }
+  getMusic(id) { const v = this.music.get(id); return v ? { ...v } : null; }
+  findMusicByArchive(archiveId) {
+    for (const v of this.music.values()) if (v.archiveId === archiveId) return { ...v };
+    return null;
+  }
+  createMusic({ archiveId, title, artist = null, category = 'Classique', license = null, description = null, active = true, sort = 0 }) {
+    if (this.findMusicByArchive(archiveId)) throw new ApiError(409, 'Cet album est déjà au catalogue musique');
+    const id = randomUUID(); const now = new Date().toISOString();
+    const v = { id, archiveId, title, artist: artist || null, category: category || 'Classique', license: license || null, description: description || null, active: active !== false, sort: Number(sort) || 0, createdAt: now, updatedAt: now };
+    this.music.set(id, v);
+    return { ...v };
+  }
+  deleteMusic(id) { return this.music.delete(id); }
+  async ensureMusicSeeded(defaults = [], version = 1) {
+    if ((Number(this.settings.musicCatalogVersion) || 0) >= version) return 0;
+    let added = 0;
+    for (const it of defaults) {
+      if (!it || !it.archiveId || !it.title) continue;
+      if (this.findMusicByArchive(it.archiveId)) continue;
+      this.createMusic(it); added++;
+    }
+    this.settings = { ...this.settings, musicCatalogVersion: version };
+    return added;
+  }
   /** Ajoute les entrées manquantes du catalogue VOD (par archiveId), une fois par version. */
   async ensureVodSeeded(defaults = [], version = 1) {
     if ((Number(this.settings.vodCatalogVersion) || 0) >= version) return 0;
@@ -467,7 +562,14 @@ class PgStore {
       CREATE INDEX IF NOT EXISTS tv_channels_group_idx ON tv_channels(grp);
       CREATE TABLE IF NOT EXISTS vod_items (id TEXT PRIMARY KEY, archive_id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, category TEXT DEFAULT 'Films', kind TEXT DEFAULT 'movie', year INT, license TEXT, description TEXT, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
       CREATE INDEX IF NOT EXISTS vod_items_cat_idx ON vod_items(category);
+      CREATE TABLE IF NOT EXISTS music_items (id TEXT PRIMARY KEY, archive_id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, artist TEXT, category TEXT DEFAULT 'Classique', license TEXT, description TEXT, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
+      CREATE INDEX IF NOT EXISTS music_items_cat_idx ON music_items(category);
+      CREATE TABLE IF NOT EXISTS omnix_docs (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(collection, id));
     `);
+    // Chaînes personnelles (envoyées dans le compte d'un utilisateur) + traitement des demandes
+    await this.pool.query('ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS owner_id TEXT');
+    await this.pool.query('ALTER TABLE channel_requests ADD COLUMN IF NOT EXISTS processed_at TIMESTAMPTZ');
+    await this.pool.query('ALTER TABLE channel_requests ADD COLUMN IF NOT EXISTS channel_id TEXT');
     // Colonnes de santé des chaînes TV (idempotent)
     await this.pool.query("ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS health TEXT DEFAULT 'unknown'");
     await this.pool.query('ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS last_error TEXT');
@@ -570,16 +672,18 @@ class PgStore {
   static pgChannel(r) {
     return {
       id: r.id, name: r.name, group: r.grp || 'Autres', logo: r.logo || null, playUrl: r.play_url,
-      active: r.active !== false, sort: Number(r.sort) || 0,
+      active: r.active !== false, sort: Number(r.sort) || 0, ownerId: r.owner_id || null,
       health: r.health || 'unknown', lastError: r.last_error || null,
       checkedAt: r.checked_at instanceof Date ? r.checked_at.toISOString() : (r.checked_at || null),
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
       updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
     };
   }
-  async listChannels({ group, includeInactive = false } = {}) {
+  async listChannels({ group, includeInactive = false, ownerId = null } = {}) {
     const conds = []; const params = [];
     if (!includeInactive) conds.push('active=true');
+    if (ownerId) { params.push(ownerId); conds.push(`(owner_id IS NULL OR owner_id=$${params.length})`); }
+    else conds.push('owner_id IS NULL');
     if (group) { params.push(group); conds.push(`COALESCE(NULLIF(grp,''),'Autres')=$${params.length}`); }
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
     const { rows } = await this.pool.query(`SELECT * FROM tv_channels ${where} ORDER BY sort ASC, name ASC`, params);
@@ -590,14 +694,20 @@ class PgStore {
     return rows[0] ? PgStore.pgChannel(rows[0]) : null;
   }
   async findChannelByUrl(playUrl) {
-    const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE play_url=$1 LIMIT 1', [playUrl]);
+    const { rows } = await this.pool.query('SELECT * FROM tv_channels WHERE play_url=$1 ORDER BY (owner_id IS NOT NULL), created_at LIMIT 1', [playUrl]);
     return rows[0] ? PgStore.pgChannel(rows[0]) : null;
   }
-  async createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0 }) {
+  async createChannel({ name, group = 'Autres', logo = null, playUrl, active = true, sort = 0, ownerId = null }) {
+    if (ownerId) {
+      const dup = await this.pool.query('SELECT * FROM tv_channels WHERE owner_id=$1 AND play_url=$2 LIMIT 1', [ownerId, playUrl]);
+      if (dup.rows.length) return PgStore.pgChannel(dup.rows[0]);
+      const glob = await this.pool.query('SELECT * FROM tv_channels WHERE owner_id IS NULL AND play_url=$1 LIMIT 1', [playUrl]);
+      if (glob.rows.length) return PgStore.pgChannel(glob.rows[0]);
+    }
     const id = randomUUID();
     await this.pool.query(
-      'INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [id, name, group || 'Autres', logo || null, playUrl, active !== false, Number(sort) || 0]
+      'INSERT INTO tv_channels (id, name, grp, logo, play_url, active, sort, owner_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [id, name, group || 'Autres', logo || null, playUrl, active !== false, Number(sort) || 0, ownerId || null]
     );
     return await this.getChannel(id);
   }
@@ -697,7 +807,7 @@ class PgStore {
     }
   }
   /** Applique une fois par version les corrections d'URL du catalogue (transaction + verrou). */
-  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES) {
+  async applyCatalogFixes(version = CATALOG_VERSION, fixes = CATALOG_URL_FIXES, remove = CATALOG_URL_REMOVE, adds = CATALOG_URL_ADD, renames = CATALOG_RENAMES, logos = CATALOG_LOGO_FIXES) {
     const cur = await this.pool.query("SELECT value FROM settings WHERE key='catalog_version'");
     if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
     const client = await this.pool.connect();
@@ -721,6 +831,11 @@ class PgStore {
         if (!r || !r.playUrl || !r.name) continue;
         const u = await client.query('UPDATE tv_channels SET name=$2, updated_at=now() WHERE play_url=$1 AND name<>$2', [r.playUrl, r.name]);
         n += u.rowCount || 1;
+      }
+      for (const [url, logo] of Object.entries(logos || {})) {
+        if (!url || !logo) continue;
+        const u = await client.query('UPDATE tv_channels SET logo=$2, updated_at=now() WHERE play_url=$1 AND (logo IS NULL OR logo=$3) AND logo IS DISTINCT FROM $2', [url, logo, logo]);
+        n += u.rowCount || 0;
       }
       for (const a of (adds || [])) {
         if (!a || !a.playUrl) continue;
@@ -879,27 +994,140 @@ class PgStore {
 
   // --- Demandes de chaînes ---
   async listChannelRequests() { const { rows } = await this.pool.query('SELECT * FROM channel_requests ORDER BY created_at DESC'); return rows; }
+  async listChannelRequestsFor(uid) {
+    const { rows } = await this.pool.query('SELECT * FROM channel_requests WHERE requester_id=$1 ORDER BY created_at DESC', [uid]);
+    return rows;
+  }
+  async listPersonalChannels(uid) {
+    const { rows } = await this.pool.query(
+      `SELECT DISTINCT ON (c.play_url) c.* FROM tv_channels c
+       LEFT JOIN channel_requests r ON r.channel_id = c.id AND r.requester_id=$1 AND r.status='approved'
+       WHERE c.owner_id=$1 OR (r.id IS NOT NULL AND r.requester_id=$1)
+       ORDER BY c.play_url, (c.owner_id IS NULL)`,
+      [uid]
+    );
+    return rows.map((r) => this.pgChannel(r));
+  }
   async createChannelRequest({ channelName, requestedUrl, note, language, requesterId }) {
     const id = randomUUID();
     await this.pool.query('INSERT INTO channel_requests (id,channel_name,requested_url,note,language,requester_id,status) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [id, channelName || null, requestedUrl || null, note || null, language || 'original', requesterId || null, 'pending']);
     return id;
   }
-  async setChannelRequestStatus(id, status) {
-    await this.pool.query('UPDATE channel_requests SET status=$2 WHERE id=$1', [id, status]);
+  async setChannelRequestStatus(id, status, extra = {}) {
+    await this.pool.query('UPDATE channel_requests SET status=$2, processed_at=now() WHERE id=$1', [id, status]);
+    if (extra.url) await this.pool.query('UPDATE channel_requests SET requested_url=$2 WHERE id=$1', [id, String(extra.url)]);
     const { rows } = await this.pool.query('SELECT * FROM channel_requests WHERE id=$1', [id]);
     const r = rows[0];
-    // Parité admin → utilisateurs : une demande approuvée avec URL devient une chaîne live.
+    // Parité admin → utilisateurs : une demande approuvée avec URL devient une chaîne live,
+    // et est envoyée dans le compte du demandeur (chaîne personnelle `owner_id`).
     if (r && status === 'approved' && r.requested_url) {
       const url = String(r.requested_url).trim();
       if (/^https?:\/\//i.test(url)) {
-        const ex = await this.pool.query('SELECT 1 FROM tv_channels WHERE play_url=$1 LIMIT 1', [url]);
+        const ex = await this.pool.query('SELECT * FROM tv_channels WHERE play_url=$1 AND owner_id IS NULL LIMIT 1', [url]);
+        let channelId = null;
         if (!ex.rows.length) {
-          try { await this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 }); } catch {}
-        }
+          try {
+            const ch = await this.createChannel({ name: String(r.channel_name || '').trim() || 'Chaîne', group: 'Autres', playUrl: url, active: true, sort: 0 });
+            channelId = ch?.id || null;
+          } catch {}
+        } else channelId = ex.rows[0].id;
+        if (channelId) await this.pool.query('UPDATE channel_requests SET channel_id=$2 WHERE id=$1', [id, channelId]);
       }
     }
-    return r;
+    const again = await this.pool.query('SELECT * FROM channel_requests WHERE id=$1', [id]);
+    return again.rows[0] || r;
+  }
+
+  // --- Documents génériques (marketplace, communautés, stockage, signalisation d'appels) ---
+  async docList(collection) {
+    const { rows } = await this.pool.query('SELECT id, data, created_at, updated_at FROM omnix_docs WHERE collection=$1', [collection]);
+    return rows.map((r) => ({ ...(r.data || {}), id: r.id, createdAt: r.created_at, updatedAt: r.updated_at }));
+  }
+  async docGet(collection, id) {
+    const { rows } = await this.pool.query('SELECT id, data, created_at, updated_at FROM omnix_docs WHERE collection=$1 AND id=$2', [collection, id]);
+    if (!rows[0]) return null;
+    return { ...(rows[0].data || {}), id: rows[0].id, createdAt: rows[0].created_at, updatedAt: rows[0].updated_at };
+  }
+  async docPut(collection, id, data) {
+    const cur = await this.docGet(collection, id);
+    const merged = { ...(cur || {}), ...data };
+    delete merged.id; delete merged.createdAt; delete merged.updatedAt;
+    await this.pool.query(
+      'INSERT INTO omnix_docs (collection, id, data) VALUES ($1,$2,$3) ON CONFLICT (collection, id) DO UPDATE SET data=$3, updated_at=now()',
+      [collection, id, JSON.stringify(merged)]
+    );
+    return await this.docGet(collection, id);
+  }
+  async docDelete(collection, id) {
+    const r = await this.pool.query('DELETE FROM omnix_docs WHERE collection=$1 AND id=$2', [collection, id]);
+    return (r.rowCount || 0) > 0;
+  }
+
+  // --- Musique (classique, concerts, livres audio) ---
+  static pgMusic(r) {
+    return {
+      id: r.id, archiveId: r.archive_id, title: r.title, artist: r.artist || null, category: r.category || 'Classique',
+      license: r.license || null, description: r.description || null, active: r.active !== false, sort: Number(r.sort) || 0,
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+      updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+    };
+  }
+  async listMusic({ category, q, includeInactive = false } = {}) {
+    const conds = []; const params = [];
+    if (!includeInactive) conds.push('active=true');
+    if (category) { params.push(category); conds.push(`category=$${params.length}`); }
+    if (q) { params.push(`%${String(q)}%`); conds.push(`(title ILIKE $${params.length} OR COALESCE(artist,'') ILIKE $${params.length} OR COALESCE(description,'') ILIKE $${params.length})`); }
+    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const { rows } = await this.pool.query(`SELECT * FROM music_items ${where} ORDER BY sort ASC, title ASC`, params);
+    return rows.map((r) => PgStore.pgMusic(r));
+  }
+  async getMusic(id) {
+    const { rows } = await this.pool.query('SELECT * FROM music_items WHERE id=$1', [id]);
+    return rows[0] ? PgStore.pgMusic(rows[0]) : null;
+  }
+  async findMusicByArchive(archiveId) {
+    const { rows } = await this.pool.query('SELECT * FROM music_items WHERE archive_id=$1 LIMIT 1', [archiveId]);
+    return rows[0] ? PgStore.pgMusic(rows[0]) : null;
+  }
+  async createMusic({ archiveId, title, artist = null, category = 'Classique', license = null, description = null, active = true, sort = 0 }) {
+    if (await this.findMusicByArchive(archiveId)) throw new ApiError(409, 'Cet album est déjà au catalogue musique');
+    const id = randomUUID();
+    await this.pool.query(
+      'INSERT INTO music_items (id, archive_id, title, artist, category, license, description, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [id, archiveId, title, artist || null, category || 'Classique', license || null, description || null, active !== false, Number(sort) || 0]
+    );
+    return await this.getMusic(id);
+  }
+  async deleteMusic(id) {
+    const r = await this.pool.query('DELETE FROM music_items WHERE id=$1', [id]);
+    return (r.rowCount || 0) > 0;
+  }
+  async ensureMusicSeeded(defaults = [], version = 1) {
+    const cur = await this.pool.query("SELECT value FROM settings WHERE key='music_catalog_version'");
+    if (cur.rows.length && Number(cur.rows[0].value?.v ?? cur.rows[0].value) >= version) return 0;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('omnix_music_seed'))");
+      let added = 0;
+      for (const it of defaults) {
+        if (!it || !it.archiveId || !it.title) continue;
+        const ex = await client.query('SELECT 1 FROM music_items WHERE archive_id=$1 LIMIT 1', [it.archiveId]);
+        if (ex.rows.length) continue;
+        await client.query(
+          'INSERT INTO music_items (id, archive_id, title, artist, category, license, description, active, sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [randomUUID(), it.archiveId, it.title, it.artist || null, it.category || 'Classique', it.license || null, it.description || null, it.active !== false, Number(it.sort) || 0]
+        );
+        added++;
+      }
+      await client.query("INSERT INTO settings (key, value) VALUES ('music_catalog_version', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(version)]);
+      await client.query('COMMIT');
+      return added;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw e;
+    } finally { client.release(); }
   }
 
   // --- VOD (films / séries / animation / anime / classiques 18+) -------------
@@ -994,8 +1222,9 @@ class PgStore {
 }
 
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE, CATALOG_RENAMES } from './channels-default.mjs';
+import { DEFAULT_CHANNELS, CATALOG_VERSION, CATALOG_URL_FIXES, CATALOG_URL_ADD, CATALOG_URL_REMOVE, CATALOG_RENAMES, CATALOG_LOGO_FIXES } from './channels-default.mjs';
 import { DEFAULT_VOD, VOD_CATALOG_VERSION } from './vod-default.mjs';
+import { DEFAULT_MUSIC, MUSIC_CATALOG_VERSION } from './music-default.mjs';
 
 let _store;
 /** Dernière erreur de bascule mémoire (exposée dans /admin/stats pour diagnostic). */
@@ -1014,6 +1243,8 @@ export async function getStore() {
       catch (e) { console.error('[omnix] Synchro catalogue → chaînes impossible :', e.message); }
       try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
       catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
+      try { const n = await _store.ensureMusicSeeded(DEFAULT_MUSIC, MUSIC_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue musique initialisé (${n} albums)`); }
+      catch (e) { console.error('[omnix] Seed catalogue musique impossible :', e.message); }
       return _store;
     }
     catch (e) { _storageError = String(e?.message || e); console.error('[omnix] Postgres indisponible, fallback mémoire :', e.message); }
@@ -1028,5 +1259,7 @@ export async function getStore() {
   catch (e) { console.error('[omnix] Synchro catalogue → chaînes impossible :', e.message); }
   try { const n = await _store.ensureVodSeeded(DEFAULT_VOD, VOD_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue VOD initialisé (${n} œuvres)`); }
   catch (e) { console.error('[omnix] Seed catalogue VOD impossible :', e.message); }
+  try { const n = await _store.ensureMusicSeeded(DEFAULT_MUSIC, MUSIC_CATALOG_VERSION); if (n) console.log(`[omnix] Catalogue musique initialisé (${n} albums)`); }
+  catch (e) { console.error('[omnix] Seed catalogue musique impossible :', e.message); }
   return _store;
 }

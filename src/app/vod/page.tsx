@@ -70,8 +70,8 @@ export default function Vod() {
     <>
       <h1>Films, séries &amp; anime</h1>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
-        Catalogue gratuit d’œuvres du domaine public et sous licence libre (films classiques, séries, animation, anime historique),
-        lues directement depuis Internet Archive. Aucun DRM, aucune source piratée.
+        Films, action &amp; aventure, séries, animation, anime, documentaires et classiques 18+ — œuvres du domaine public et sous licence libre
+        lues directement depuis Internet Archive. Aucun DRM, aucune source piratée. Une connexion internet stable est requise pour la lecture.
       </p>
 
       <div ref={wrapRef}>
@@ -106,10 +106,20 @@ export default function Vod() {
 
       <div className="row" style={{ marginBottom: 10 }}>
         <input placeholder="Rechercher un film, une série, un anime…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={cat} onChange={(e) => setCat(e.target.value)} style={{ maxWidth: 180 }}>
-          <option value="">Toutes les catégories</option>
-          {cats.map((c) => <option key={c} value={c}>{c}{countByCat[c] ? ` (${countByCat[c]})` : ''}</option>)}
-        </select>
+      </div>
+
+      {/* Rubriques : chaque univers (Films, Action & Aventure, Séries, Animation, Anime, Documentaires, Classiques 18+) est visible avec son compteur. */}
+      <div className="tabs" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+        <button className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>Tout{visible.length ? ` (${visible.length})` : ''}</button>
+        {cats.map((c) => {
+          const locked = /18\+\s*$/.test(c) && !adultOk;
+          const n = countByCat[c] || 0;
+          return (
+            <button key={c} className={cat === c ? 'on' : ''} onClick={() => (locked ? unlockAdult() : setCat(c))}>
+              {c}{locked ? ' 🔒' : n ? ` (${n})` : ''}
+            </button>
+          );
+        })}
       </div>
 
       {cats.includes('Classiques 18+') && !adultOk && (

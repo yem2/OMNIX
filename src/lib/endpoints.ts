@@ -75,4 +75,31 @@ export const E = {
   adminChannelCatalogCheck: (id: string) => `admin/channel-catalog/${id}/check`,
   adminChannelCatalogCheckAll: 'admin/channel-catalog/check-all',
   adminBroadcasts: 'admin/broadcasts', adminSettings: 'admin/settings',
+  // --- Chat au repos (chaînes personnelles) + demandes utilisateur ---
+  tvRequests: 'tv/requests', tvMyChannels: 'tv/my-channels',
+  // --- Musique (streaming légal archive.org : Musopen, Live Music Archive, LibriVox) ---
+  musicItems: 'music/items',
+  musicTracks: (id: string) => `music/items/${id}/tracks`,
+  musicResolve: (id: string) => `music/items/${id}/resolve`,
+  adminMusic: 'admin/music', adminMusicItem: (id: string) => `admin/music/${id}`,
+  // --- Actualités (flux RSS publics agrégés) ---
+  newsItems: 'news/items',
+  // --- Marketplace, communautés, stockage personnel ---
+  marketListings: 'market/listings',
+  marketListing: (id: string) => `market/listings/${id}`,
+  communities: 'communities/items',
+  community: (id: string) => `communities/items/${id}`,
+  communityJoin: (id: string) => `communities/items/${id}/join`,
+  communityPosts: (id: string) => `communities/items/${id}/posts`,
+  files: 'files/items',
+  file: (id: string) => `files/items/${id}`,
+  fileDownload: (id: string) => `files/items/${id}/download`,
+  // --- Signalisation d'appels par polling (repli sans WebSocket) ---
+  callsStart: 'calls/start', callsIncoming: 'calls/incoming',
+  call: (id: string) => `calls/${id}`,
+  callAccept: (id: string) => `calls/${id}/accept`,
+  callAnswer: (id: string) => `calls/${id}/answer`,
+  callIce: (id: string) => `calls/${id}/ice`,
+  callDecline: (id: string) => `calls/${id}/decline`,
+  callHangup: (id: string) => `calls/${id}/hangup`,
 };

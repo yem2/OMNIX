@@ -20,6 +20,8 @@ const tabs = [
 const SIDE = [
   { href: '/', label: 'Accueil', icon: 'home' },
   { href: '/reels', label: 'Reels', icon: 'reel' }, { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/vod', label: 'VOD', icon: 'play' },
+  { href: '/music', label: 'Musique', icon: 'music' }, { href: '/news', label: 'Actualités', icon: 'news' },
+  { href: '/market', label: 'Marketplace', icon: 'store' }, { href: '/communities', label: 'Communautés', icon: 'game' }, { href: '/files', label: 'Stockage', icon: 'folder' },
   { href: '/messages', label: 'Messages', icon: 'chat' }, { href: '/notifications', label: 'Notifications', icon: 'bell' },
   { href: '/ai', label: 'OMNIX AI', icon: 'spark' }, { href: '/admin', label: 'Super Admin', icon: 'shield' }, { href: '/create#story', label: 'Créer une story', icon: 'plus' }, { href: '/profile/me', label: 'Profil', icon: 'user' },
   { href: '/more', label: 'Menu', icon: 'menu' },

@@ -85,7 +85,15 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
       import('hls.js').then(({ default: Hls }) => {
         if (dead) return;
         if (!Hls.isSupported()) { fail(); return; }
-        const hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 8, backBufferLength: 30, maxBufferLength: 20 });
+        // Réglages de lecture robustes sur connexion moyenne (mobile / Afrique) :
+        // préchargement du premier fragment, buffer tolérant, reprise auto après trou.
+        const hls = new Hls({
+          enableWorker: true, lowLatencyMode: false,
+          liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10,
+          backBufferLength: 45, maxBufferLength: live ? 24 : 40, maxMaxBufferLength: live ? 60 : 90,
+          startFragPrefetch: true, fragLoadingMaxRetry: 6, manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 4,
+          fragLoadingRetryDelay: 800, manifestLoadingRetryDelay: 800,
+        });
         hlsRef.current = hls; hls.loadSource(cur); hls.attachMedia(v);
         hls.on(Hls.Events.ERROR, (_: unknown, d: any) => {
           if (!d.fatal) return;
@@ -145,7 +153,7 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
         {live && status === 'ok' && !loading && <span className="live"><i />EN DIRECT</span>}
         {live && behind && <button className="btn golive" onClick={goLive}>Revenir au direct</button>}
       </div>
-      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Ce contenu est momentanément indisponible. Choisissez un autre contenu ou réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
+      {status === 'down' && <div className="perr"><p className="muted" style={{ padding: 0, textAlign: 'left' }}>Ce contenu est momentanément indisponible. Une connexion internet stable est nécessaire pour la lecture (films, anime, TV en direct). Vérifiez votre réseau puis réessayez.</p><button className="btn" onClick={again}>Réessayer</button></div>}
     </>
   );
 });

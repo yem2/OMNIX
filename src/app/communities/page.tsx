@@ -1,0 +1,109 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import Icon from '@/components/Icons';
+import { api, ago } from '@/lib/api';
+import { useRequireAuth } from '@/lib/auth';
+import { E } from '@/lib/endpoints';
+
+type Cm = { id: string; name: string; description?: string | null; theme?: string; membersCount?: number; joined?: boolean; creatorId?: string; posts?: Post[] };
+type Post = { id: string; authorName: string; content: string; createdAt: string };
+
+export default function Communities() {
+  const { user } = useRequireAuth();
+  const [items, setItems] = useState<Cm[] | null>(null);
+  const [err, setErr] = useState('');
+  const [show, setShow] = useState(false);
+  const [name, setName] = useState(''); const [desc, setDesc] = useState(''); const [theme, setTheme] = useState('Général');
+  const [open, setOpen] = useState<Cm | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    setErr('');
+    api<any>(E.communities).then((r) => setItems(Array.isArray(r?.items) ? r.items : [])).catch((e: any) => { setItems([]); setErr('Communautés indisponibles : ' + (e?.message || 'erreur')); });
+  }, []);
+  useEffect(() => { if (user) load(); }, [user, load]);
+
+  const create = async () => {
+    setErr(''); setBusy(true);
+    try { await api(E.communities, { method: 'POST', body: { name, description: desc || null, theme } }); setName(''); setDesc(''); setShow(false); load(); }
+    catch (e: any) { setErr(e.message); }
+    setBusy(false);
+  };
+  const join = async (c: Cm) => {
+    try { await api(E.communityJoin(c.id), { method: c.joined ? 'DELETE' : 'POST', body: c.joined ? undefined : {} }); load(); if (open?.id === c.id) openCm({ ...open, joined: !c.joined }); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const openCm = async (c: Cm) => {
+    setOpen(c); setPosts([]);
+    try { const r = await api<any>(E.communityPosts(c.id)); setPosts(Array.isArray(r?.items) ? r.items : []); } catch { /* pas rejoint : lecture seule échouera */ }
+  };
+  const post = async () => {
+    if (!open || !msg.trim()) return;
+    try { const r = await api<any>(E.communityPosts(open.id), { method: 'POST', body: { content: msg } }); setPosts(Array.isArray(r?.items) ? r.items : []); setMsg(''); }
+    catch (e: any) { setErr(e.message); }
+  };
+
+  if (!user) return null;
+  if (open) return (
+    <>
+      <button className="btn ghost" style={{ marginBottom: 10 }} onClick={() => { setOpen(null); load(); }}>← Toutes les communautés</button>
+      <h1>{open.name}</h1>
+      <p className="muted" style={{ marginTop: -6 }}>{open.theme || 'Général'} · {(open.membersCount || 0) + (open.joined ? 0 : 0)} membre{(open.membersCount || 0) > 1 ? 's' : ''}{open.description ? ` — ${open.description}` : ''}</p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className={'btn ' + (open.joined ? 'ghost' : '')} onClick={() => join(open)}>{open.joined ? 'Quitter' : 'Rejoindre'}</button>
+      </div>
+      {open.joined && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <input placeholder="Écrire un message dans la communauté…" value={msg} onChange={(e) => setMsg(e.target.value)} />
+          <button className="btn" disabled={!msg.trim()} onClick={post}><Icon n="send" size={16} /> Publier</button>
+        </div>
+      )}
+      {err && <p className="err">{err}</p>}
+      {posts.length === 0 && <p className="muted">Aucun message pour l’instant{open.joined ? ' — lancez la discussion.' : ' — rejoignez la communauté pour publier.'}</p>}
+      <div style={{ display: 'grid', gap: 8 }}>
+        {posts.map((p) => (
+          <div key={p.id} className="card">
+            <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 13 }}>{p.authorName}</b><small className="muted">{ago(p.createdAt)}</small></div>
+            <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{p.content}</p>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+  return (
+    <>
+      <h1>Jeux &amp; communautés</h1>
+      <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>Groupes thématiques entre membres OMNIX : création libre, adhésion et fil de discussion intégré.</p>
+      <button className="btn ghost" style={{ marginBottom: 12 }} onClick={() => setShow((v) => !v)}><Icon n="plus" size={18} /> Créer une communauté</button>
+      {show && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <h2>Nouvelle communauté</h2>
+          <input placeholder="Nom de la communauté" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="row">
+            <input placeholder="Thème (jeux, sport, cinéma…)" value={theme} onChange={(e) => setTheme(e.target.value)} />
+          </div>
+          <input placeholder="Description (optionnel)" value={desc} onChange={(e) => setDesc(e.target.value)} />
+          <button className="btn" disabled={busy || !name.trim()} onClick={create}>{busy ? '…' : 'Créer'}</button>
+        </div>
+      )}
+      {err && <p className="err">{err}</p>}
+      {items === null && <p className="muted">Chargement…</p>}
+      {items && items.length === 0 && !err && <p className="muted">Aucune communauté pour l’instant — créez la première.</p>}
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))' }}>
+        {(items || []).map((c) => (
+          <div key={c.id} className="chan" style={{ textAlign: 'left', justifyItems: 'stretch' }}>
+            <span className="ph"><Icon n="game" size={30} /></span>
+            <b style={{ fontSize: 12.5, lineHeight: 1.25 }}>{c.name}</b>
+            <small style={{ fontSize: 11, color: 'var(--mut)' }}>{c.theme || 'Général'} · {(c.membersCount || 0)} membre{(c.membersCount || 0) > 1 ? 's' : ''}</small>
+            <span className="row" style={{ gap: 6 }}>
+              <button className="btn ghost" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => openCm(c)}>Ouvrir</button>
+              <button className={'btn ' + (c.joined ? 'ghost' : '')} style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => join(c)}>{c.joined ? 'Quitter' : 'Rejoindre'}</button>
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

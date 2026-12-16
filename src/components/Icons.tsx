@@ -42,7 +42,12 @@ const P: Record<string, string> = {
   spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.9 2.6L22.5 18l-2.6.9L19 21l-.9-2.6L15.5 18l2.6-.9z',
   activity: 'M3 12h4l3 8 4-16 3 8h4',
   shield: 'M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z',
-};
+  music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  news: 'M4 4h13a1 1 0 0 1 1 1v14H5a1 1 0 0 1-1-1zM18 8h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2M8 8h6M8 12h6M8 16h4',
+  store: 'M3 9l1.5-5h15L21 9v2a3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1-3 3 3 3 0 0 1-3-3zM5 14v6h14v-6',
+  game: 'M6 9h12a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4l-2.5-2h-7L6 19a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4zM8 12v3M6.5 13.5h3M15 12h.01M17 14h.01',
+  folder: 'M3 7h6l2 2h10v10H3zM3 7V5h5l2 2',
+}
 export default function Icon({ n, size = 24 }: { n: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

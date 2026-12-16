@@ -87,7 +87,14 @@ export default function Admin() {
   const checkTvOne = async (id: string) => { try { await api(E.adminChannelHealthCheck(id), { method: 'POST' }); load(); } catch (e: any) { setChErr(e.message); } };
   const checkTvAll = async () => { setChecking(true); try { await api(E.adminChannelHealthCheckAll, { method: 'POST' }); load(); } catch (e: any) { setChErr(e.message); } finally { setChecking(false); } };
   const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch {} };
-  const setReqStatus = async (id: string, status: string) => { try { await api(E.adminChannelRequest(id), { method: 'PUT', body: { status } }); load(); } catch (e: any) { setErr(e.message); } };
+  const [reqUrls, setReqUrls] = useState<Record<string, string>>({});
+  const setReqStatus = async (id: string, status: string) => {
+    try {
+      const url = (reqUrls[id] || '').trim();
+      await api(E.adminChannelRequest(id), { method: 'PUT', body: url ? { status, url } : { status } });
+      load();
+    } catch (e: any) { setErr(e.message); }
+  };
 
   const addRequest = async (e: React.FormEvent) => {
     e.preventDefault(); if (!rName.trim()) return;
@@ -341,8 +348,13 @@ export default function Admin() {
                         <ReqStatus s={r.status} />
                       </div>
                       {r.note && <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{r.note}</p>}
+                      {r.requester_id && <small className="muted" style={{ fontSize: 11 }}>Demandeur : {shortId(r.requester_id)} · à l’approbation, la chaîne est envoyée dans son compte.</small>}
+                      {r.status !== 'approved' && (
+                        <input value={reqUrls[r.id] || r.requested_url || ''} onChange={(e) => setReqUrls((m) => ({ ...m, [r.id]: e.target.value }))}
+                          placeholder="URL du flux à publier (requise pour accepter)" style={{ ...inp, marginTop: 6 }} />
+                      )}
                       <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {r.status !== 'approved' && <button className="btn" onClick={() => setReqStatus(r.id, 'approved')}>Approuver</button>}
+                        {r.status !== 'approved' && <button className="btn" onClick={() => setReqStatus(r.id, 'approved')}>Approuver et envoyer</button>}
                         {r.status !== 'rejected' && <button className="btn ghost" onClick={() => setReqStatus(r.id, 'rejected')}>Rejeter</button>}
                       </div>
                     </div>

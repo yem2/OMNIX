@@ -8,9 +8,23 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { parseM3U, type Channel } from '@/lib/m3u';
 
-function Logo({ src }: { src?: string }) {
+const HUES = ['#e5484d', '#f76b15', '#ffb224', '#30a46c', '#12a594', '#0091ff', '#3e63dd', '#8e4ec6', '#d6409f', '#e93d82'];
+function initialsOf(name?: string) {
+  const p = String(name || '').trim().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  if (!p.length) return '?';
+  return ((p[0]?.[0] || '') + (p[1]?.[0] || p[0]?.[1] || '')).toUpperCase();
+}
+function hueOf(name?: string) {
+  let h = 0; const s = String(name || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return HUES[h % HUES.length];
+}
+function Logo({ src, name }: { src?: string | null; name?: string }) {
   const [bad, setBad] = useState(false);
-  return src && !bad ? <img src={media(src)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} /> : <span className="ph"><Icon n="tv" size={32} /></span>;
+  useEffect(() => setBad(false), [src]);
+  if (src && !bad) return <img src={media(src)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+  // Repli quand le logo manque ou ne charge pas : pastille colorée avec les initiales de la chaîne.
+  return <span className="ph" style={{ background: hueOf(name), color: '#fff', fontWeight: 800, fontSize: 20, letterSpacing: '.02em' }}>{initialsOf(name)}</span>;
 }
 const LS = 'omnix.iptv';
 const QUALITIES: [string, string][] = [['auto', 'Auto'], ['1080', '1080p'], ['780', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p']];
@@ -19,8 +33,10 @@ const PAGE = 120;
 
 export default function Iptv() {
   const { user } = useRequireAuth();
-  const [tab, setTab] = useState<'omnix' | 'mine'>('omnix');
+  const [tab, setTab] = useState<'omnix' | 'mes' | 'mine'>('omnix');
   const [omnix, setOmnix] = useState<Channel[] | null>(null);
+  const [myCh, setMyCh] = useState<Channel[] | null>(null);
+  const [reqs, setReqs] = useState<{ id: string; channel_name?: string | null; requested_url?: string | null; status?: string; created_at?: string }[]>([]);
   const [mine, setMine] = useState<Channel[]>([]); const [url, setUrl] = useState('');
   const [group, setGroup] = useState(''); const [q, setQ] = useState(''); const [max, setMax] = useState(PAGE);
   const [now, setNow] = useState<{ name: string; src: string; relay?: string; ch: Channel } | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -29,14 +45,22 @@ export default function Iptv() {
   const [showReq, setShowReq] = useState(false); const [reqName, setReqName] = useState(''); const [reqUrl, setReqUrl] = useState(''); const [reqNote, setReqNote] = useState(''); const [reqLang, setReqLang] = useState('original'); const [reqSent, setReqSent] = useState(false); const [reqErr, setReqErr] = useState('');
 
   useEffect(() => { try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s) { setMine(s.channels ?? []); setUrl(s.url ?? ''); } setQual(localStorage.getItem('omnix.tvq') || 'auto'); } catch {} }, []);
-  useEffect(() => {
+  const loadChannels = () => {
     if (!user) return;
     api<any>(E.tvChannels)
-      .then((r) => setOmnix(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres' }))))
+      .then((r) => setOmnix(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres', owner: !!c.ownerId }))))
       .catch((e: any) => { setOmnix([]); setErr('Chaînes indisponibles : ' + (e?.message || 'erreur')); });
-  }, [user]);
+    api<any>(E.tvRequests).then((r) => setReqs(list<any>(r))).catch(() => {});
+  };
+  const loadMy = () => {
+    if (!user) return;
+    api<any>(E.tvMyChannels)
+      .then((r) => setMyCh(list<any>(r).map((c) => ({ name: c.name, url: c.playUrl, logo: c.logo, group: c.group || 'Autres', owner: !!c.ownerId }))))
+      .catch(() => setMyCh([]));
+  };
+  useEffect(() => { loadChannels(); loadMy(); }, [user]);
 
-  const channels = tab === 'omnix' ? omnix ?? [] : mine;
+  const channels = tab === 'omnix' ? omnix ?? [] : tab === 'mes' ? myCh ?? [] : mine;
   const groups = useMemo(() => Array.from(new Set(channels.map((c) => c.group || 'Autres'))).sort(), [channels]);
   const shown = useMemo(() => channels.filter((c) => (!group || c.group === group) && (!q || c.name.toLowerCase().includes(q.toLowerCase()))), [channels, group, q]);
   useEffect(() => { setGroup(''); setMax(PAGE); }, [tab]);
@@ -44,7 +68,7 @@ export default function Iptv() {
   // avec une courte durée de vie) : on ré-appelle tv/live/resolve et on échange la
   // source HLS à la volée, sans couper la lecture. Évite le « ça marchait puis ça bug ».
   useEffect(() => {
-    if (tab !== 'omnix' || !now) return;
+    if ((tab !== 'omnix' && tab !== 'mes') || !now) return;
     const id = setInterval(async () => {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: now.ch.url, quality: qualityFor(0) } });
@@ -75,7 +99,7 @@ export default function Iptv() {
     // change la valeur de `src` à chaque reconnexion, forçant le Player à détruire
     // l'ancienne instance HLS et à rejouer réellement (sinon « Reconnexion… » en boucle).
     const bust = attempt > 0 ? '#r' + attempt : '';
-    if (tab === 'omnix') {
+    if (tab === 'omnix' || tab === 'mes') {
       try {
         const r = await api<any>(E.tvResolve, { body: { playUrl: c.url, quality: qualityFor(attempt) } });
         const src = r?.url || c.url;
@@ -88,10 +112,16 @@ export default function Iptv() {
     if (attempt === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   if (!user) return null;
+  const [reqMsg, setReqMsg] = useState('');
   const sendReq = async () => {
-    setReqErr('');
-    try { await api(E.adminChannelRequests, { method: 'POST', body: { channelName: reqName, requestedUrl: reqUrl || null, note: reqNote || null, language: reqLang } }); setReqSent(true); setReqName(''); setReqUrl(''); setReqNote(''); }
-    catch (e: any) { setReqErr(e.message); }
+    setReqErr(''); setReqMsg('');
+    try {
+      const r = await api<any>(E.tvRequests, { method: 'POST', body: { channelName: reqName, requestedUrl: reqUrl || null, note: reqNote || null, language: reqLang } });
+      setReqSent(true); setReqName(''); setReqUrl(''); setReqNote('');
+      if (r?.accepted) { setReqMsg('Chaîne déjà disponible : elle a été ajoutée à votre compte (onglet « Mes chaînes »).'); loadChannels(); loadMy(); }
+      else setReqMsg('Demande reçue. OMNIX la traite : dès que la chaîne est disponible, elle est acceptée et envoyée dans votre compte (onglet « Mes chaînes »).');
+      api<any>(E.tvRequests).then((x) => setReqs(list<any>(x))).catch(() => {});
+    } catch (e: any) { setReqErr(e.message); }
   };
   return (
     <>
@@ -108,17 +138,31 @@ export default function Iptv() {
             <option value="both">Les deux</option>
           </select>
           <input placeholder="Précisions (optionnel)" value={reqNote} onChange={(e) => setReqNote(e.target.value)} />
-          <button className="btn" disabled={!reqName.trim()} onClick={sendReq}>{reqSent ? 'Demande envoyée ✓' : 'Envoyer la demande'}</button>
+          <button className="btn" disabled={!reqName.trim() && !reqUrl.trim()} onClick={sendReq}>{reqSent ? 'Demande envoyée ✓' : 'Envoyer la demande'}</button>
           {reqErr && <p className="err">{reqErr}</p>}
-          {reqSent && <p className="muted">Merci, votre demande a été transmise au Super Admin.</p>}
+          {reqSent && <p className="muted">{reqMsg || 'Merci, votre demande a été transmise à OMNIX.'}</p>}
         </div>
       )}
       {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} relay={now.relay} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
       <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>
+        <button className={tab === 'mes' ? 'on' : ''} onClick={() => { setTab('mes'); loadMy(); loadChannels(); }}>Mes chaînes{myCh && myCh.some((c) => c.owner) ? ' •' : ''}</button>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Ma playlist</button>
       </div>
+      {tab === 'mes' && reqs.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <b style={{ fontSize: 13 }}>Mes demandes de chaînes</b>
+          <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+            {reqs.slice(0, 8).map((r) => (
+              <div key={r.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 13 }}>{r.channel_name || r.requested_url || 'Chaîne'}</span>
+                <small className="muted" style={{ margin: 0 }}>{r.status === 'approved' ? 'Acceptée — envoyée dans votre compte ✓' : r.status === 'rejected' ? 'Refusée' : 'En cours de traitement par OMNIX'}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {tab === 'mine' && (
         <div className="card">
           <input placeholder="URL d’une playlist M3U / M3U8" value={url} onChange={(e) => setUrl(e.target.value)} />
@@ -133,11 +177,12 @@ export default function Iptv() {
         <select value={group} onChange={(e) => { setGroup(e.target.value); setMax(PAGE); }} style={{ maxWidth: 160 }}><option value="">Tous</option>{groups.map((g) => <option key={g}>{g}</option>)}</select>
       </div>
       {tab === 'omnix' && omnix === null && <p className="muted">Chargement…</p>}
-      {channels.length === 0 && !(tab === 'omnix' && omnix === null) && <p className="muted">{tab === 'mine' ? 'Aucune playlist chargée.' : 'Aucune chaîne disponible.'}</p>}
+      {tab === 'mes' && myCh === null && <p className="muted">Chargement…</p>}
+      {channels.length === 0 && !(tab === 'omnix' && omnix === null) && !(tab === 'mes' && myCh === null) && <p className="muted">{tab === 'mine' ? 'Aucune playlist chargée.' : tab === 'mes' ? 'Aucune chaîne personnelle pour l’instant. Demandez une chaîne : dès qu’elle est disponible, elle arrive ici.' : 'Aucune chaîne disponible.'}</p>}
       <div className="grid">
         {shown.slice(0, max).map((c, i) => (
           <button key={c.url + i} className="chan" onClick={() => play(c)}>
-            <Logo src={c.logo} />
+            <Logo src={c.logo} name={c.name} />
             <small>{c.name}</small>
           </button>
         ))}
