@@ -470,7 +470,14 @@ export async function routeApi(method, path, ctx) {
     const items = await (await getStore()).listVod();
     const byCat = {};
     for (const v of items) byCat[v.category] = (byCat[v.category] || 0) + 1;
-    return { total: items.length, byCategory: byCat, items: items.map((v) => ({ id: v.id, archiveId: v.archiveId, title: v.title, category: v.category, kind: v.kind, year: v.year || null })) };
+    const out = { total: items.length, byCategory: byCat, items: items.map((v) => ({ id: v.id, archiveId: v.archiveId, title: v.title, category: v.category, kind: v.kind, year: v.year || null })) };
+    // Diagnostic de lisibilité (optionnel) : /omnix/vod/status?check=<archiveId>
+    const check = String(ctx.query?.check || '').trim();
+    if (check) {
+      try { const best = await resolveArchiveBest(check); out.check = { archiveId: check, playable: !!best, file: best ? best.name : null, url: best ? best.url : null }; }
+      catch (e) { out.check = { archiveId: check, playable: false, error: e?.message || String(e) }; }
+    }
+    return out;
   }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
