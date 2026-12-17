@@ -44,7 +44,7 @@ export default function Register() {
       <input type="date" aria-label="Date de naissance" value={f.birthDate} onChange={set('birthDate')} required />
       <select value={f.gender} onChange={set('gender')} aria-label="Genre"><option value="">Genre (facultatif)</option><option value="homme">Homme</option><option value="femme">Femme</option></select>
       <input type="tel" placeholder="Téléphone (facultatif)" value={f.phone} onChange={set('phone')} />
-      <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={terms} onChange={(e) => setTerms(e.target.checked)} /> J’accepte les conditions d’utilisation</label>
+      <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={terms} onChange={(e) => setTerms(e.target.checked)} /> <span>J’accepte les <Link href="/terms" target="_blank" rel="noopener noreferrer">conditions d’utilisation</Link> et j’ai lu la <Link href="/privacy" target="_blank">politique de confidentialité</Link>.</span></label>
       {err && <p className="err">{err}</p>}
       <button className="btn" disabled={busy}>{busy ? '…' : 'Créer mon compte'}</button>
       <p className="muted" style={{ padding: 0 }}><Link href="/login">J’ai déjà un compte</Link></p>

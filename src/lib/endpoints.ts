@@ -2,6 +2,29 @@
 export const E = {
   login: 'auth/login', mfa: 'auth/totp/challenge', logout: 'auth/logout', register: 'auth/register',
   me: 'users/me',
+  // Routes utilisées par les vues d’activité, découverte, conversation et modération.
+  visitors: 'users/me/visitors', activity: 'users/me/activity',
+  certStatus: 'users/me/certification', certRequest: 'users/me/certification-request',
+  searchUsers: 'users/search', hashtag: (tag: string) => `hashtags/${encodeURIComponent(tag)}`,
+  convRead: (id: string) => `messages/conversations/${id}/read`,
+  convUnread: (id: string) => `messages/conversations/${id}/unread`,
+  convArchive: (id: string) => `messages/conversations/${id}/archive`,
+  convPin: (id: string) => `messages/conversations/${id}/pin`,
+  convEphemeral: (id: string) => `messages/conversations/${id}/ephemeral`,
+  convGroupName: (id: string) => `messages/conversations/${id}/name`,
+  convLeave: (id: string) => `messages/conversations/${id}/leave`,
+  convAccept: (id: string) => `messages/conversations/${id}/accept`,
+  convDecline: (id: string) => `messages/conversations/${id}/decline`,
+  msgRequests: 'messages/requests', msgArchived: 'messages/archived', newGroup: 'messages/groups',
+  reelView: (id: string) => `reels/${id}/view`, reelSave: (id: string) => `reels/${id}/save`,
+  reelRepost: (id: string) => `reels/${id}/repost`, postsSaved: 'posts/saved', postsLiked: 'posts/liked',
+  postSave: (id: string) => `posts/${id}/save`, post: (id: string) => `posts/${id}`,
+  postComments: (id: string) => `posts/${id}/comments`, reelComments: (id: string) => `reels/${id}/comments`,
+  comment: (id: string) => `comments/${id}`, commentLike: (id: string) => `comments/${id}/like`,
+  commentReport: (id: string) => `comments/${id}/report`, report: (kind: string, id: string) => `${kind}/${id}/report`,
+  supportOpen: 'support/conversations', supportMessages: 'support/messages', supportAttachment: 'support/attachment',
+  heartbeat: 'users/me/heartbeat', unreadCount: 'messages/unread-count', suggestions: 'users/suggestions',
+  adminCmd: 'admin/cmd', adminCmdHistory: 'admin/cmd/history',
   feed: 'feed',                                         // GET ?limit&cursor&scope&seed
   createPost: 'posts',                                  // POST multipart (champs ? voir README)
   postLike: (id: string) => `posts/${id}/likes`,        // POST / DELETE

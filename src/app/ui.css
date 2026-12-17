@@ -3,7 +3,13 @@
 @media(min-width:1280px){:root{--side:236px;--railw:320px}}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
 :root[data-theme=dark]{--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}
-html,body{font-family:var(--font)}
+html,body{font-family:var(--font);width:100%;max-width:100%;overflow-x:clip}
+/* Les descendants d'une grille/flex peuvent sinon imposer leur largeur intrinsèque. */
+.shell,.shell>main,.shell>.dhead,.shell>.side,.shell>.railcol,.card,.row{min-width:0;max-width:100%}
+.post .media{display:block;width:calc(100% - 32px);max-width:calc(100% - 32px);height:auto;max-height:80svh;object-fit:contain}
+.bub{min-width:0;max-width:min(80%, 100%);overflow-wrap:anywhere}
+.bub img,.bub video{max-width:100%;height:auto}
+
 .btn{background:var(--grad)}.btn.ghost{background:var(--hov)}
 .card{border-radius:18px}
 .avatar.ph{background:var(--grad)}.avatar.add{background:var(--grad)}
@@ -43,7 +49,7 @@ html,body{font-family:var(--font)}
 .pop a:hover,.pop button:hover{background:var(--hov)}
 
 @media(min-width:900px){
-.shell{display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-areas:"side head" "side main";column-gap:20px;align-items:start;padding:0 20px 0 14px}
+.shell{display:grid;width:100%;min-width:0;grid-template-columns:minmax(0,var(--side)) minmax(0,1fr);grid-template-areas:"side head" "side main";column-gap:clamp(12px,2vw,20px);align-items:start;padding:0 clamp(12px,2vw,20px) 0 14px}
 .shell header.top,.shell .bar{display:none!important}
 .shell main{grid-area:main;width:100%;max-width:760px;justify-self:center;padding:0 0 40px;margin:0}
 
@@ -94,7 +100,7 @@ html,body{font-family:var(--font)}
 
 /* colonne de droite */
 @media(min-width:1000px){
-.shell.has-rail{grid-template-columns:var(--side) minmax(0,1fr) var(--railw);grid-template-areas:"side head head" "side main rail"}
+.shell.has-rail{grid-template-columns:minmax(0,var(--side)) minmax(0,1fr) minmax(0,var(--railw));grid-template-areas:"side head head" "side main rail"}
 .shell.has-rail .dacts{width:var(--railw)}
 .shell.has-rail main{max-width:none}
 .shell.has-rail .railcol{grid-area:rail;display:grid;gap:14px;align-content:start;position:sticky;top:78px}

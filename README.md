@@ -5,6 +5,8 @@ Auteur : **YEMTE NOUBISSIE JORES**. Next.js 14 (App Router) + TypeScript, instal
 
 ## Démarrer
 
+Prérequis : Node.js **24.12 ou supérieur** (aligné sur la version utilisée par les dépendances Firebase actuelles).
+
 ```bash
 npm install
 cp .env.example .env.local

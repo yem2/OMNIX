@@ -16,7 +16,7 @@ export default function More() {
     <>
       <Link href="/profile/me" className="card row"><Avatar user={user} size={52} /><div><b>{fullName(user)}</b><small>Voir mon profil</small></div></Link>
       <section className="card menu">
-        {L.map(([h, i, t]) => <Link key={h} href={h} className="row"><span className="mi"><Icon n={i} size={20} /></span><b>{t}</b><Icon n="chevron" size={18} /></Link>)}
+        {[...L, ...(['superadmin', 'admin'].includes(String(user.role || '').toLowerCase()) ? [['/admin', 'chat', 'Assistant admin']] : [])].map(([h, i, t]) => <Link key={h} href={h} className="row"><span className="mi"><Icon n={i} size={20} /></span><b>{t}</b><Icon n="chevron" size={18} /></Link>)}
         <button className="row" onClick={async () => { await logout(); router.replace('/login'); }}><span className="mi"><Icon n="out" size={20} /></span><b>Se déconnecter</b></button>
       </section>
       <p className="foot">{BRAND.name}<br />Auteur : {BRAND.author}</p>

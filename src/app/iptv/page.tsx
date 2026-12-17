@@ -14,6 +14,11 @@ function Logo({ src }: { src?: string }) {
 }
 const LS = 'omnix.iptv';
 const PAGE = 120;
+const OFFICIAL_SOURCES = [
+  { name: 'Canal Alpha — direct officiel', detail: 'Flux du diffuseur régional Canal Alpha; disponibilité selon sa zone de diffusion.', url: 'https://www.canalalpha.ch/tv' },
+  { name: 'CNEWS PRIME — direct officiel', detail: 'Chaîne digitale CNEWS sur le site du diffuseur.', url: 'https://www.cnews.fr/le-direct-cnews-prime' },
+  { name: 'CANAL+ Afrique — chaînes et abonnements', detail: 'Pour les chaînes premium Canal+ de la liste, passe par l’offre officielle et connecte ton compte abonné dans l’application CANAL+ Afrique.', url: 'https://www.canalplus-afrique.com/cm/mycanal/live-tv' },
+];
 
 export default function Iptv() {
   const { user } = useRequireAuth();
@@ -59,6 +64,17 @@ export default function Iptv() {
   return (
     <>
       <h1>TV en direct</h1>
+      <section className="card" aria-labelledby="official-tv-title" style={{ marginBottom: 12 }}>
+        <h2 id="official-tv-title">Accès officiels aux chaînes</h2>
+        <p className="muted">Les anciennes entrées Canal+ de source tierce ne sont pas réactivées. Utilise les diffuseurs autorisés ci-dessous; les droits, pays et abonnements restent déterminés par chaque diffuseur.</p>
+        <div className="grid">
+          {OFFICIAL_SOURCES.map((source) => <a key={source.url} className="chan" href={source.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+            <span className="ph"><Icon n="tv" size={28} /></span>
+            <b>{source.name}</b><small>{source.detail}</small>
+            <span className="btn ghost">Ouvrir le site officiel ↗</span>
+          </a>)}
+        </div>
+      </section>
       {now && <div className="card"><b>{now.name}</b><Player src={now.src} proxy={proxied} live onRetry={() => play(now.ch)} /></div>}
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>
