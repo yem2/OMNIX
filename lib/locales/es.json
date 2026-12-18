@@ -1,8 +1,0 @@
-{
-  "nav.feed": "Inicio", "nav.reels": "Reels", "nav.messages": "Mensajes", "nav.notifications": "Notificaciones",
-  "nav.iptv": "TV", "nav.more": "Más", "nav.create": "Crear",
-  "auth.login": "Iniciar sesión", "auth.register": "Crear cuenta", "auth.logout": "Cerrar sesión",
-  "realtime.connecting": "Conectando…", "realtime.live": "En directo", "realtime.offline": "Sin conexión",
-  "notif.enable": "Activar notificaciones", "notif.denied": "Notificaciones bloqueadas por el navegador",
-  "calls.incoming": "Llamada entrante de {name}", "calls.accept": "Responder", "calls.decline": "Rechazar", "calls.unsupported": "Las llamadas no están disponibles en este navegador"
-}

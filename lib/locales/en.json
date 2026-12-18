@@ -1,8 +1,0 @@
-{
-  "nav.feed": "Feed", "nav.reels": "Reels", "nav.messages": "Messages", "nav.notifications": "Notifications",
-  "nav.iptv": "TV", "nav.more": "More", "nav.create": "Create",
-  "auth.login": "Log in", "auth.register": "Create account", "auth.logout": "Log out",
-  "realtime.connecting": "Connecting…", "realtime.live": "Live", "realtime.offline": "Offline",
-  "notif.enable": "Enable notifications", "notif.denied": "Notifications blocked by the browser",
-  "calls.incoming": "Incoming call from {name}", "calls.accept": "Answer", "calls.decline": "Decline", "calls.unsupported": "Calls are not available in this browser"
-}

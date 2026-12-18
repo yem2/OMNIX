@@ -10,7 +10,7 @@ import Icon from './Icons';
 
 const tabs = [
   { href: '/', label: 'Accueil', icon: 'home' }, { href: '/reels', label: 'Reels', icon: 'reel' },
-  { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/messages', label: 'Messages', icon: 'chat' },
+  { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/vod', label: 'VOD', icon: 'play' }, { href: '/messages', label: 'Messages', icon: 'chat' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
 const refresh = () => window.dispatchEvent(new Event('omnix:refresh'));
@@ -30,7 +30,7 @@ export default function Nav() {
       <header className={'top' + (p === '/reels' ? ' hide-m' : '')}>
         <Link href="/" className="brand" aria-label="OMNIX" onClick={() => p === '/' && refresh()}><img src="/logo.svg" alt="OMNIX" /></Link>
         <nav className="tabs2">
-          {tabs.slice(0, 4).map((t) => <Link key={t.href} href={t.href} className={on(t.href) ? 'on' : ''} aria-label={t.label} onClick={() => t.href === '/' && p === '/' && refresh()}><Icon n={t.icon} size={26} />{t.href === '/messages' && unread > 0 && <b className="badge-n">{unread > 99 ? '99+' : unread}</b>}</Link>)}
+          {tabs.slice(0, 5).map((t) => <Link key={t.href} href={t.href} className={on(t.href) ? 'on' : ''} aria-label={t.label} onClick={() => t.href === '/' && p === '/' && refresh()}><Icon n={t.icon} size={26} />{t.href === '/messages' && unread > 0 && <b className="badge-n">{unread > 99 ? '99+' : unread}</b>}</Link>)}
         </nav>
         <div className="acts">
           <Link className="ibtn" href="/create" aria-label="Créer"><Icon n="plus" /></Link>

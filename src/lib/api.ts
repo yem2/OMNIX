@@ -1,4 +1,12 @@
+import { getLocale } from './i18n';
+
 const BASE = '/api/';
+// Les endpoints OMNIX (messagerie + super-admin) sont servis en natif par Next sous
+// /omnix/* — ils ne doivent jamais être proxysés vers unie.space via /api/*.
+const OMNIX_PREFIXES = ['messages/', 'admin/', 'tv/', 'vod/', 'music/', 'news/', 'market/', 'communities/', 'files/', 'calls/', 'ai/'];
+function baseFor(path: string) {
+  return OMNIX_PREFIXES.some((p) => path.startsWith(p)) ? '/omnix/' : BASE;
+}
 const LEGACY = /unie\s?space/gi;
 /** Remplace l'ancien nom de marque dans tous les textes affichables (les URL et domaines restent intacts). */
 function clean<T>(v: T): T {
@@ -20,6 +28,23 @@ export const session = {
 };
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
+// Identité de l'utilisateur courant. Depuis le durcissement de /omnix/*, le serveur
+// ne fait plus confiance à ces en-têtes : il vérifie le jeton `Authorization: Bearer`
+// auprès de l'API d'origine (server/identity.mjs). Ils restent envoyés pour le serveur
+// autonome server/api.mjs en mode développement (OMNIX_TRUST_USER_HEADER=1).
+let CURRENT_UID: string | null = null;
+let CURRENT_NAME: string | null = null;
+let CURRENT_AVATAR: string | null = null;
+export function setCurrentUser(u?: { id?: string; firstName?: string; lastName?: string; username?: string; avatarUrl?: string | null } | null) {
+  const id = u?.id || null;
+  const name = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || null;
+  const avatar = u?.avatarUrl ?? null;
+  if (id === CURRENT_UID && name === CURRENT_NAME && avatar === CURRENT_AVATAR) return;
+  CURRENT_UID = id; CURRENT_NAME = name; CURRENT_AVATAR = avatar;
+  try { if (CURRENT_UID) localStorage.setItem('omnix.uid', CURRENT_UID); else localStorage.removeItem('omnix.uid'); } catch {}
+}
+try { const s = localStorage.getItem('omnix.uid'); if (s) CURRENT_UID = s; } catch {}
+
 let refreshing: Promise<boolean> | null = null;
 async function doRefresh(): Promise<boolean> {
   const r = session.refresh(); if (!r) return false;
@@ -34,11 +59,14 @@ type Opts = { method?: string; body?: unknown; query?: Record<string, string | n
 export async function api<T = any>(path: string, opts: Opts = {}, retry = true): Promise<T> {
   const q = Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]);
   const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
   const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
+  if (CURRENT_UID) headers['X-User-Id'] = CURRENT_UID;
+  if (CURRENT_NAME) headers['X-User-Name'] = CURRENT_NAME;
+  if (CURRENT_AVATAR) headers['X-User-Avatar'] = CURRENT_AVATAR;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
-  const res = await fetch(BASE + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
+  const res = await fetch(baseFor(path) + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
   if (res.status === 401 && retry && session.refresh()) {
     refreshing ??= doRefresh().finally(() => { refreshing = null; });
     if (await refreshing) return api<T>(path, opts, false);
@@ -52,9 +80,9 @@ export async function api<T = any>(path: string, opts: Opts = {}, retry = true):
 /** Accepte un tableau brut ou un objet paginé { items | data | messages }. */
 export function list<T>(r: any): T[] { return Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.messages ?? []); }
 export const fullName = (u?: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Utilisateur';
-export const handle = (u?: { username?: string; firstName?: string } | null) => '@' + String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
 const MEDIA = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || 'https://unie.space';
 export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
+export const handle = (u?: { username?: string; firstName?: string } | null) => '@' + String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
 export const ago = (iso?: string) => {
   if (!iso) return ''; const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'à l’instant'; if (s < 3600) return Math.floor(s / 60) + ' min';

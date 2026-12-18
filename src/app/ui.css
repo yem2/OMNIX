@@ -1,15 +1,12 @@
-/* ===== OMNIX – interface façon « Uniespace PC » : barre latérale, fil central, colonne de droite ===== */
+/* ===== OMNIX – interface façon « PC » : barre latérale, fil central, colonne de droite ===== */
 :root{--bg:#f6f4fd;--card:#fff;--line:#ebe7f6;--field:#f1eff9;--txt:#14112b;--mut:#7a7694;--a:#6a35f0;--hov:#eeebf9;--grad:linear-gradient(90deg,#9b2cf0,#4f35f2);--sh:0 2px 14px rgba(76,48,160,.07);--side:196px;--railw:262px;--font:'Poppins','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}
 @media(min-width:1280px){:root{--side:236px;--railw:320px}}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
 :root[data-theme=dark]{--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}
-html,body{font-family:var(--font);width:100%;max-width:100%;overflow-x:clip}
-/* Les descendants d'une grille/flex peuvent sinon imposer leur largeur intrinsèque. */
-.shell,.shell>main,.shell>.dhead,.shell>.side,.shell>.railcol,.card,.row{min-width:0;max-width:100%}
-.post .media{display:block;width:calc(100% - 32px);max-width:calc(100% - 32px);height:auto;max-height:80svh;object-fit:contain}
-.bub{min-width:0;max-width:min(80%, 100%);overflow-wrap:anywhere}
-.bub img,.bub video{max-width:100%;height:auto}
-
+html,body{font-family:var(--font);scrollbar-width:none;-ms-overflow-style:none;overflow-x:hidden}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video,canvas{max-width:100%;height:auto}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 .btn{background:var(--grad)}.btn.ghost{background:var(--hov)}
 .card{border-radius:18px}
 .avatar.ph{background:var(--grad)}.avatar.add{background:var(--grad)}
@@ -49,7 +46,7 @@ html,body{font-family:var(--font);width:100%;max-width:100%;overflow-x:clip}
 .pop a:hover,.pop button:hover{background:var(--hov)}
 
 @media(min-width:900px){
-.shell{display:grid;width:100%;min-width:0;grid-template-columns:minmax(0,var(--side)) minmax(0,1fr);grid-template-areas:"side head" "side main";column-gap:clamp(12px,2vw,20px);align-items:start;padding:0 clamp(12px,2vw,20px) 0 14px}
+.shell{display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-areas:"side head" "side main";column-gap:20px;align-items:start;padding:0 20px 0 14px}
 .shell header.top,.shell .bar{display:none!important}
 .shell main{grid-area:main;width:100%;max-width:760px;justify-self:center;padding:0 0 40px;margin:0}
 
@@ -95,12 +92,16 @@ html,body{font-family:var(--font);width:100%;max-width:100%;overflow-x:clip}
 
 /* reels : colonne verticale centrée dans la zone centrale */
 .shell.is-reels main{max-width:none}
+/* Super Admin : libère la largeur (sinon la console est écrasée dans le main à 760px) */
+.shell.wide main{max-width:none}
+.shell.wide .dhead{display:none!important}
+@media(max-width:860px){ .shell.wide main{padding-bottom:84px} }
 .tt{--tw:min(460px,calc(100vw - var(--side) - 54px));top:0;bottom:0;right:auto;width:var(--tw);left:calc(34px + var(--side) + (100vw - var(--side) - 54px - var(--tw))/2);transform:none}
 }
 
 /* colonne de droite */
 @media(min-width:1000px){
-.shell.has-rail{grid-template-columns:minmax(0,var(--side)) minmax(0,1fr) minmax(0,var(--railw));grid-template-areas:"side head head" "side main rail"}
+.shell.has-rail{grid-template-columns:var(--side) minmax(0,1fr) var(--railw);grid-template-areas:"side head head" "side main rail"}
 .shell.has-rail .dacts{width:var(--railw)}
 .shell.has-rail main{max-width:none}
 .shell.has-rail .railcol{grid-area:rail;display:grid;gap:14px;align-content:start;position:sticky;top:78px}
@@ -117,3 +118,79 @@ html,body{font-family:var(--font);width:100%;max-width:100%;overflow-x:clip}
 .fbtn{flex:none;height:32px;padding:0 16px;border:0;border-radius:16px;background:var(--grad);color:#fff;font-size:12px;font-weight:700;cursor:pointer}
 .fbtn.done{background:var(--hov);color:var(--txt);cursor:default}
 }
+
+/* super-admin : empile la colonne latérale sous les utilisateurs sur petit écran */
+@media(max-width:860px){ .admin-grid{grid-template-columns:1fr!important} }
+
+/* ===== Console de supervision (Super Admin) — barre latérale + thème violet ===== */
+.aconsole{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;max-width:1180px;margin:0 auto;align-items:start}
+.acside{position:sticky;top:14px;display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:18px;background:var(--grad);color:#fff;box-shadow:0 12px 30px rgba(91,53,240,.28);max-height:calc(100vh - 28px)}
+.acbrand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;margin:2px 4px 10px}
+.acnav{display:grid;gap:4px}
+.acnav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:rgba(255,255,255,.82);font:inherit;font-weight:600;font-size:14px;text-align:left;padding:11px 12px;border-radius:12px;cursor:pointer}
+.acnav button:hover{background:rgba(255,255,255,.12);color:#fff}
+.acnav button.on{background:#fff;color:#4f35f2;box-shadow:0 6px 14px rgba(0,0,0,.12)}
+.acfoot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.14)}
+.acmain{min-width:0}
+.achead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.achead h1{margin:0;font-size:21px;line-height:1.1}
+.acgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.kpi{position:relative;overflow:hidden;padding:16px;border-radius:18px;background:var(--card);box-shadow:var(--sh)}
+.kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--grad)}
+.ac2{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;margin-top:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--field);font-size:12px;color:var(--mut);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:#22c55e}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--mut);font-weight:600}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.barow{display:grid;gap:5px}
+.barow .t{display:flex;justify-content:space-between;font-size:13px}
+.track{height:7px;border-radius:4px;background:var(--field);overflow:hidden}
+.track>span{display:block;height:100%;background:var(--grad);border-radius:4px}
+@media(max-width:860px){
+  .aconsole{grid-template-columns:1fr;max-width:100%}
+  .acside{position:static;flex-direction:row;flex-wrap:wrap;align-items:center;max-height:none}
+  .acbrand{width:100%;margin:0 0 4px}
+  /* navigation empilée (pas de défilement horizontal) */
+  .acnav{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+  .acnav button{flex:1 1 auto;justify-content:center;white-space:nowrap;min-width:0}
+  .acfoot{margin:0;flex:1 1 100%}
+  .ac2{grid-template-columns:1fr!important}
+  .chrow-inputs{grid-template-columns:1fr}
+  .achead{flex-direction:column;align-items:flex-start}
+  .achead .btn.ghost{align-self:flex-start}
+}
+
+/* Grille des champs « versions » : deux colonnes sur grand écran, empilées sinon */
+.chrow-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+
+/* Tableau clients : empilé en cartes sur petit écran (aucun débordement horizontal) */
+@media(max-width:560px){
+  .actable,.actable tbody,.actable tr,.actable td{display:block;width:100%}
+  .actable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .actable tr{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:2px}
+  .actable td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:9px 10px;text-align:right}
+  .actable td::before{content:attr(data-label);color:var(--mut);font-weight:600;font-size:12px;text-align:left;margin-right:auto}
+  .actable td:first-child{border-top:0}
+}
+
+/* page OMNIX AI : garde la zone de saisie collée en bas sans déborder */
+@media(max-width:560px){
+  .ai-input input{font-size:16px}
+}
+
+/* ===== Terminal CMD (super-admin) ===== */
+.cmd-out{height:min(52vh,440px);overflow:auto;padding:14px 16px;background:#0b0f19;color:#dbe6ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55}
+.cmd-line{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
+.cmd-line pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit}
+.cmd-p{color:#8be9a8;flex:none;user-select:none}
+.cmd-p.ok{color:#7dd3fc}
+.cmd-p.bad{color:#fb7185}
+.cmd-line.in{color:#fff}
+.cmd-line.err{color:#fda4af}
+.cmd-line.sys{color:#8b9ac4}
+.cmd-tips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);background:var(--field)}
+.cmd-tip{border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-size:11.5px;padding:4px 9px;border-radius:999px;cursor:pointer}
+.cmd-tip:hover{color:var(--txt);border-color:var(--a)}
+.cmd-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--card)}
+.cmd-bar input{flex:1;min-width:0;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.cmd-bar .btn{flex:none}

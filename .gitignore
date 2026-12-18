@@ -1,10 +1,19 @@
-node_modules/
-.next/
-.vercel/
-coverage/
-dist/
-build/
-*.tsbuildinfo
+# Secrets / environnement local
 .env
-.env.*
-!.env.example
+.env.local
+.env*.local
+
+# Build output
+.next/
+out/
+
+# Dependencies
+node_modules/
+
+# Misc
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# Extraction locale d APK (donnees de travail, ~3,3 Mo) - hors depot
+/extraction-apk/

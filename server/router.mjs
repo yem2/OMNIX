@@ -440,25 +440,26 @@ function agentLocalReply(text) {
   const has = (...w) => w.some((x) => q.includes(x));
   if (has('canal+', 'canal +', 'canal plus', 'ciné+', 'cine+', 'planète+', 'canal j', 'canalj')) {
     return [
-      "Les chaînes gratuites CNews et CStar sont déjà au catalogue.",
-      "Les chaînes Canal+ Premium, Ciné+, Canal J et Planète+ nécessitent des droits ou abonnements que OMNIX ne possède pas; je ne peux pas les ajouter sans source autorisée.",
-      "Tu peux me donner une URL de flux dont tu détiens les droits, et je vérifierai si elle est compatible.",
+      "Canal+ : les chaînes du groupe ne diffusent en clair que leurs gratuites de la TNT (CNews, CStar), déjà au catalogue.",
+      "Canal+ Premium, Ciné+, Canal J, Planète+ sont chiffrées (MyCanal/DRM) ou issues de sources piratées : OMNIX ne les référence pas.",
+      "Voies légales : (1) demander la chaîne avec une URL licenciée que vous fournissez (« Demander une chaîne »),",
+      "(2) importer votre propre playlist/abonnement dans l'onglet TV ▸ Ma playlist.",
     ].join('\n');
   }
-  if (has('aide', 'help', 'commande', 'que peux-tu faire')) return agentCapabilities();
-  if (has('chaîne', 'chaine', 'tv', 'ajouter', 'flux', 'statut', 'status', 'santé', 'état', 'situation')) {
-    return "Je peux gérer le catalogue TV, vérifier la santé des flux, traiter les demandes de chaînes, publier des annonces, modifier certains réglages et consulter des statistiques. Dis-moi précisément ce que tu veux faire; si une information manque, je te demanderai de la préciser.";
+  if (has('chaîne', 'chaine', 'tv', 'ajouter', 'flux')) {
+    return "Pour ajouter une chaîne : `channels add \"Nom\" https://.../live.m3u8 Groupe`, puis `channels health <nom>` pour tester le flux. `catalog sync` réinjecte les chaînes du catalogue par défaut absentes de la base.";
   }
-  return "Je peux agir sur les outils d’administration OMNIX que je suis autorisé à utiliser. Pour les réponses générales, configure un modèle conversationnel côté serveur. Dis-moi ce que tu souhaites faire et je te dirai clairement si je peux m’en charger.";
+  if (has('statut', 'status', 'santé', 'état', 'situation')) {
+    return "Tapez `status` pour l'état de la plateforme, `channels health` pour sonder tous les flux, `users list` pour les comptes.";
+  }
+  if (has('aide', 'help', 'commande')) {
+    return "Tapez `help` pour la liste complète des commandes (channels, requests, catalog, broadcast, settings, vod, music, agent, inbox).";
+  }
+  return "Message enregistré pour l'agent OMNIX. Tapez `help` pour les commandes disponibles, ou `agent <message>` pour échanger.";
 }
-async function agentModelReply(text, context, history = []) {
-  // Prefer explicit OpenAI-compatible settings; otherwise use the Vercel/Neon AI Gateway
-  // integration already attached to the deployment (secrets stay server-side).
-  const baseUrl = process.env.AI_API_URL || process.env.NEON_AI_GATEWAY_BASE_URL || '';
-  const url = baseUrl && /\/chat\/completions\/?$/i.test(baseUrl)
-    ? baseUrl
-    : baseUrl ? `${baseUrl.replace(/\/+$/, '')}/chat/completions` : '';
-  const key = process.env.AI_API_KEY || process.env.NEON_AI_GATEWAY_TOKEN || '';
+async function agentModelReply(text, context) {
+  const url = process.env.AI_API_URL || '';
+  const key = process.env.AI_API_KEY || '';
   if (!url || !key) return null;
   try {
     const ctrl = new AbortController();
@@ -469,8 +470,7 @@ async function agentModelReply(text, context, history = []) {
       body: JSON.stringify({
         model: process.env.AI_MODEL || 'gpt-4o-mini',
         messages: [
-          { role: 'system', content: 'Tu es l’assistant conversationnel super-admin d’OMNIX. Réponds en français naturel, clair et concis. Ne demande pas à l’utilisateur de taper des commandes. N’affirme jamais avoir effectué une action : seules les actions confirmées par les outils OMNIX ont été exécutées. Si la demande est ambiguë, pose une question. Contexte plateforme : ' + context },
-          ...history.slice(-12).map((m) => ({ role: m.role, content: String(m.content).slice(0, 1500) })),
+          { role: 'system', content: 'Tu es l\'assistant super-admin d\'OMNIX (réseau social, TV en direct, VOD, musique). Réponds en français, court et concret. Contexte plateforme : ' + context },
           { role: 'user', content: String(text).slice(0, 2000) },
         ],
       }),
@@ -483,9 +483,35 @@ async function agentModelReply(text, context, history = []) {
   } catch { return null; }
 }
 async function cmdHelp() {
-  return agentCapabilities();
+  return [
+    'OMNIX · Terminal CMD — langage naturel + commandes classiques',
+    '',
+    'PARLEZ NORMALEMENT (l’agent exécute réellement les actions) :',
+    '  « combien de chaînes au catalogue ? »      « liste les chaînes Info »',
+    '  « ajoute la chaîne "Ma TV" https://exemple.com/live.m3u8 Sport »',
+    '  « active / désactive / supprime la chaîne TF1 »',
+    '  « teste France 24 »                       « vérifie toutes les chaînes »',
+    '  « trie les chaînes par ordre alphabétique »',
+    '  « diffuse une annonce "Titre" "Message" »',
+    '  « active les inscriptions » / « coupe la maintenance »',
+    '  « approuve la demande <id|nom> [url] »     « refuse la demande <id|nom> »',
+    '  « ajoute le film "Titre" archive:identifiant »   « liste la VOD »',
+    '  « montre les utilisateurs »                « état de la plateforme »',
+    '',
+    'COMMANDES CLASSIQUES (raccourcis) :',
+    '  help | status | whoami',
+    '  channels list [filtre] | channels add "Nom" <url> [groupe]',
+    '  channels on|off|rm <nom-ou-id> | channels health [nom-ou-id]',
+    '  channels sort                      reclasse les chaînes A→Z',
+    '  catalog sync                       ajoute les chaînes par défaut absentes de la base',
+    '  requests list [pending|approved|rejected] | requests approve <id> [url] | requests reject <id>',
+    '  broadcast "Titre" "Message" | settings show | settings set <clé> <on|off>',
+    '  vod list [catégorie] | music list | users list',
+    '  agent <message>                    passer par l’agent (langage naturel)',
+    '  inbox [clear] | history',
+  ].join('\n');
 }
-async function runAdminCmd(store, ctx, line, history = []) {
+async function runAdminCmd(store, ctx, line) {
   const raw = String(line || '').trim();
   if (!raw) return { ok: true, output: '' };
   const t = cmdTokens(raw);
@@ -671,9 +697,14 @@ async function runAdminCmd(store, ctx, line, history = []) {
   // Aucune intention reconnue : boîte aux lettres + modèle externe si configuré.
   let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
   const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
-  const reply = (await agentModelReply(message, context, history)) || agentLocalReply(message);
+  const reply = (await agentModelReply(enhancePrompt(message), context)) || agentLocalReply(message);
   await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply, at: new Date().toISOString(), uid: ctx.uid || null });
   return { ok: true, output: reply };
+}
+
+/** Prompt modèle enrichi : l'agent doit pouvoir proposer des actions réelles. */
+function enhancePrompt(message) {
+  return message + '\n\n(Contexte : tu es dans le terminal super-admin OMNIX ; tu peux répondre, et indiquer une commande concrète quand une action est utile.)';
 }
 
 /** Appelle le moteur d'agent en lui fournissant les aides du routeur. */
@@ -690,44 +721,36 @@ async function runAgentSafe(store, ctx, message) {
 }
 
 async function adminRoute(method, path, ctx) {
+  const store = await getStore();
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
   const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const isAdmin = ADMIN_IDS.length > 0 && !!ctx.uid && ADMIN_IDS.includes(String(ctx.uid));
+  // Mode démo (ADMIN_USER_IDS vide) = ouvert ; sinon l'uid doit figurer dans la liste.
+  const isAdmin = ADMIN_IDS.length === 0 || ADMIN_IDS.includes(ctx.uid);
 
-  // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté.
+  // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
   if (sub === '/channel-requests' && method === 'POST') {
     if (!ctx.uid) throw new ApiError(401, 'Authentification requise');
-    const store = await getStore();
     const b = await json(ctx);
-    const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid });
+    const id = await store.createChannelRequest({ channelName: b.channelName || b.name, requestedUrl: b.requestedUrl || b.url, note: b.note, language: b.language || 'original', requesterId: ctx.uid || null });
     return { id };
   }
 
-  // Échec fermé : admin explicitement autorisé + stockage persistant obligatoire.
-  if (ADMIN_IDS.length === 0) throw new ApiError(503, 'Console désactivée : configure ADMIN_USER_IDS avant utilisation.');
   if (!isAdmin) throw new ApiError(403, 'Accès super-admin refusé');
-  if (!process.env.DATABASE_URL) throw new ApiError(503, 'Console désactivée : configure un DATABASE_URL persistant.');
-  const store = await getStore();
 
   // --- Console CMD super-admin -------------------------------------------------
   if (sub === '/cmd' && method === 'POST') {
     const b = await json(ctx);
-    const message = String(b.message ?? b.cmd ?? b.command ?? '').slice(0, 8000).trim();
-    if (!message) return { ok: true, output: 'Écris ta demande en langage naturel pour continuer.' };
-    // Assistant graphique uniquement : aucun message utilisateur n'est interprété
-    // comme une commande shell ou CLI.
-    const history = Array.isArray(b.history) ? b.history.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) })) : [];
-    const handled = await runAgentSafe(store, ctx, message);
-    let res = handled;
-    if (!handled) {
-      let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
-      const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
-      const output = (await agentModelReply(message, context, history)) || agentLocalReply(message);
-      res = { ok: true, output };
-      try { await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply: output, at: new Date().toISOString(), uid: ctx.uid || null }); } catch {}
+    const line = String(b.cmd ?? b.command ?? b.message ?? '').slice(0, 8000);
+    // Garde-fou : le terminal CMD ne doit jamais divulguer les secrets de configuration.
+    // On n'examine que le PREMIER mot (le verbe) pour ne pas bloquer une chaîne nommée
+    // « Keys » ou « Env » saisie comme argument d'une commande légitime.
+    const verb = String(cmdTokens(line)[0] || '').toLowerCase();
+    if (/^(env|printenv|export|setenv|getenv|process\.env|secrets?|keys?|vars?)$/.test(verb)) {
+      return { ok: false, output: 'Refusé : le terminal CMD ne divulgue pas les variables d’environnement ni les secrets.' };
     }
+    const res = await runAdminCmd(store, ctx, line);
     try {
-      await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: message.slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });
+      if (line.trim()) await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: line.trim().slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });
     } catch {}
     return res;
   }

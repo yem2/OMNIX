@@ -152,7 +152,6 @@ export default function Settings() {
       <Push />
       <Blocked />
       <Data />
-      <section className="card"><h2>Informations légales</h2><div className="row"><Link href="/privacy">Confidentialité</Link><Link href="/terms">Conditions d’utilisation</Link></div><small className="muted">Les textes visibles sont des brouillons et doivent être complétés par l’éditeur avant publication.</small></section>
     </>
   );
 }

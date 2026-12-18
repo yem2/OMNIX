@@ -1,8 +1,0 @@
-{
-  "nav.feed": "Início", "nav.reels": "Reels", "nav.messages": "Mensagens", "nav.notifications": "Notificações",
-  "nav.iptv": "TV", "nav.more": "Mais", "nav.create": "Criar",
-  "auth.login": "Entrar", "auth.register": "Criar conta", "auth.logout": "Sair",
-  "realtime.connecting": "Conectando…", "realtime.live": "Ao vivo", "realtime.offline": "Offline",
-  "notif.enable": "Ativar notificações", "notif.denied": "Notificações bloqueadas pelo navegador",
-  "calls.incoming": "Chamada de {name}", "calls.accept": "Atender", "calls.decline": "Recusar", "calls.unsupported": "Chamadas indisponíveis neste navegador"
-}

@@ -1,6 +1,6 @@
-// OMNIX — Agent conversationnel d'administration.
+// OMNIX — Agent du Terminal CMD & d'OMNIX AI.
 //
-// L'assistant agit à partir de demandes en langage naturel : il
+// Le terminal CMD ne se limite plus à une liste de commandes fermées : l'agent
 // comprend le français (et l'anglais simple), choisit les actions à exécuter sur
 // le store (outils : chaînes TV, demandes, annonces, réglages, VOD, musique,
 // comptes, catalogue) puis répond en langage naturel avec le résultat réel.
@@ -13,7 +13,7 @@
 /** Texte d'accueil / capacités de l'agent. */
 export function agentCapabilities() {
   return [
-    'Je suis l’assistant d’administration OMNIX. Décris simplement ce que tu souhaites faire :',
+    'Je suis l’agent OMNIX (console super-admin). Je comprends le langage naturel et j’agis pour de vrai :',
     '  • chaînes TV : lister / rechercher, ajouter (nom + URL + groupe), activer, désactiver, supprimer, trier A→Z',
     '  • santé : tester une chaîne ou tout le catalogue (working / broken)',
     '  • demandes de chaînes : lister, approuver (avec URL), refuser',
@@ -27,7 +27,7 @@ export function agentCapabilities() {
     '  « combien de chaînes au catalogue ? »   « teste France 24 »   « désactive TF1 »',
     '  « ajoute la chaîne "Ma TV" https://exemple.com/live.m3u8 Sport »',
     '  « trie les chaînes par ordre alphabétique »   « diffuse une annonce "Maintenance" "Ce soir 22h" »',
-    'Je peux aussi te demander une précision avant une action si la demande n’est pas assez claire.',
+    'Les commandes classiques (help, status, channels list…) restent aussi disponibles.',
   ].join('\n');
 }
 

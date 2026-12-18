@@ -1,18 +1,29 @@
 import { NextRequest } from 'next/server';
-import { assertPublic } from '@/lib/ssrf';
+import { pinnedFetch } from '@/lib/ssrf';
 import { signedPath, verify } from '@/lib/sign';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+// Pas de maxDuration figé ici : sur Vercel Hobby la limite est de 10 s et toute valeur
+// supérieure fait ÉCHOUER le déploiement ; sur Pro la valeur par défaut (60 s) s'applique.
+// Un relay de flux live 24/7 ne peut pas vivre dans une fonction serverless (elle est
+// coupée à la limite de durée) : on privilégie donc la lecture directe côté client, le
+// relay n'étant qu'un dernier recours. Pour un live continu, héberger le relay sur un
+// serveur toujours actif plutôt que sur une fonction Vercel.
 
-async function open(start: string, headers: Record<string, string>, signal: AbortSignal) {
+type Upstream = Awaited<ReturnType<typeof pinnedFetch>>;
+
+async function open(start: string, headers: Record<string, string>, signal: AbortSignal): Promise<{ r: Upstream; url: string }> {
   let u = start;
   for (let i = 0; i < 4; i++) {
-    await assertPublic(u);
-    const r = await fetch(u, { headers, redirect: 'manual', signal });
+    // Résout + valide + épingle l'IP à chaque saut (anti-DNS-rebinding).
+    const r = await pinnedFetch(u, { headers, redirect: 'manual', signal });
     const loc = r.headers.get('location');
-    if (r.status >= 300 && r.status < 400 && loc) { u = new URL(loc, u).toString(); continue; }
+    if (r.status >= 300 && r.status < 400 && loc) {
+      r.body?.cancel().catch(() => {});
+      u = new URL(loc, u).toString();
+      continue;
+    }
     return { r, url: u };
   }
   throw new Error('trop de redirections');
@@ -36,19 +47,43 @@ export async function GET(req: NextRequest) {
 
   const ctrl = new AbortController();
   req.signal.addEventListener('abort', () => ctrl.abort());
-  const timer = setTimeout(() => ctrl.abort(), 15000);
+  // Timeout de CONNEXION uniquement : une fois les en-têtes reçus, on laisse le
+  // corps streamer librement (lecture en direct). Le timeout ne doit pas tronquer
+  // un segment lent ou long. Le flux reste borné par la déconnexion client
+  // (req.signal) et par maxDuration.
+  const CONNECT_TIMEOUT_MS = 20000;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  const armConnect = () => {
+    if (connectTimer) clearTimeout(connectTimer);
+    connectTimer = setTimeout(() => ctrl.abort(), CONNECT_TIMEOUT_MS);
+  };
+  const disarmConnect = () => { if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; } };
+
   const h: Record<string, string> = { 'User-Agent': 'Mozilla/5.0 (compatible; OMNIX)' };
   const range = req.headers.get('range'); if (range) h.Range = range;
 
-  let res: { r: Response; url: string };
-  try { res = await open(u, h, ctrl.signal); }
-  catch (e: any) { clearTimeout(timer); return new Response('upstream: ' + (e.message || 'erreur'), { status: 502 }); }
-  clearTimeout(timer);
+  let res: { r: Upstream; url: string };
+  try {
+    armConnect();
+    res = await open(u, h, ctrl.signal);
+    disarmConnect(); // en-têtes reçus -> streaming sans limite de durée (direct)
+    // Beaucoup de serveurs IPTV refusent (401/403) les agents inconnus et acceptent un lecteur classique : une seule nouvelle tentative.
+    if (res.r.status === 401 || res.r.status === 403) {
+      res.r.body?.cancel().catch(() => {});
+      armConnect();
+      res = await open(u, { ...h, 'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20' }, ctrl.signal);
+      disarmConnect();
+    }
+  }
+  catch (e: any) { disarmConnect(); return new Response('upstream: ' + (e.message || 'erreur'), { status: 502 }); }
 
   const { r, url } = res;
+  const ok = r.status >= 200 && r.status < 300;
+  // Le serveur du flux a refusé (401/403/404…) : on le dit clairement en 502 plutôt que de renvoyer un 401 qu'on confondrait avec l'authentification OMNIX.
+  if (!ok) { r.body?.cancel().catch(() => {}); return new Response('upstream ' + r.status, { status: 502, headers: { 'x-upstream-status': String(r.status) } }); }
   const ct = r.headers.get('content-type') || '';
-  if (r.ok && (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url))) {
-    const text = await r.text();
+  if (/mpegurl/i.test(ct) || /\.m3u8?(\?|$)/i.test(url)) {
+    const text = await new Response(r.body).text();
     if (text.trimStart().startsWith('#EXTM3U'))
       return new Response(rewrite(text, url), { headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' } });
     return new Response(text, { status: r.status, headers: { 'Content-Type': ct || 'text/plain' } });
