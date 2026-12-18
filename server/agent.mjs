@@ -20,7 +20,7 @@ export function agentCapabilities() {
     '  • annonces : diffuser un message à tous les clients',
     '  • réglages : maintenance, inscriptions, bannière',
     '  • VOD / musique : lister, ajouter une œuvre archive.org, retirer',
-    '  • comptes : lister les utilisateurs, statistiques de la plateforme',
+    '  • comptes : lister, diagnostiquer, suspendre / rétablir un compte utilisateur (avec audit)',
     '  • catalogue : réinjecter les chaînes par défaut manquantes',
     '',
     'Parlez normalement, par exemple :',
@@ -426,6 +426,34 @@ async function handleOne(store, ctx, part, H) {
     const items = await store.listMusic({ includeInactive: true });
     if (!items.length) return { ok: true, output: 'Aucun album de musique.' };
     return { ok: true, output: `Musique (${items.length}) :\n` + items.slice(0, 60).map((m) => `${m.active === false ? '○' : '●'}  [${m.category}]  ${m.title}${m.artist ? ' — ' + m.artist : ''}  (${m.archiveId})`).join('\n') };
+  }
+
+  // --- Diagnostic et maintenance de comptes depuis le terminal admin ---
+  if (has(/\b(compte|utilisateur|client)\b/) && has(/\b(diagnostique[rz]?|diagnostic|detail|details|fiche|suspend\w*|bloque\w*|retablis|retablir|reactive\w*|restaure\w*)\b/)) {
+    const users = await store.listUsers(); // exclut les UID super-admin côté store
+    const quoted = extractQuoted(raw);
+    let token = raw.match(/\b(?:uid|id)\s*[:=]?\s*([A-Za-z0-9_-]{5,})/i)?.[1] || quoted;
+    if (!token) {
+      token = raw.replace(/(?:motif|raison)\s*[:=]?.*$/i,'').replace(/\b(compte|utilisateur|client|diagnostique[rz]?|diagnostic|detail|details|fiche|suspend\w*|suspension|bloque\w*|retablis|retablir|reactive[rz]?|restaure[rz]?|le|la|les|de|du|des|pour|sur|l['’])\b/gi,' ').trim();
+    }
+    const key=norm(token);
+    const matches=users.filter((u)=>String(u.id).toLowerCase().startsWith(String(token||'').toLowerCase()) || norm(u.username)===key || norm([u.firstName,u.lastName].filter(Boolean).join(' '))===key);
+    if(matches.length!==1) return {ok:false,output:matches.length>1?'Plusieurs comptes correspondent. Précise l’UID exact ou le nom complet.':'Compte client introuvable. Précise l’UID, le nom complet ou le nom d’utilisateur.'};
+    const target=matches[0];
+    const wantsSuspend=has(/\b(suspend\w*|suspension|bloque\w*)\b/) && !has(/\b(retablis|retablir|reactive[rz]?|restaure[rz]?)\b/);
+    const wantsRestore=has(/\b(retablis|retablir|reactive[rz]?|restaure[rz]?)\b/);
+    if(wantsSuspend || wantsRestore){
+      const reasonMatch=raw.match(/(?:motif|raison)\s*[:=]?\s*(?:"([^"]+)"|«([^»]+)»|(.+))$/i);
+      const reason=(reasonMatch?.[1]||reasonMatch?.[2]||reasonMatch?.[3]||'').trim().slice(0,500);
+      if(wantsSuspend&&!reason) return {ok:false,output:'Pour suspendre, indique un motif explicite (ex. : suspendre le compte <UID> motif « abus signalé »).'};
+      const control=await store.setAccountControl(target.id,{suspended:wantsSuspend,reason,until:null},ctx.uid);
+      await store.docPut('admin_audit',`terminal-account-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,{actorId:ctx.uid,targetId:target.id,action:wantsSuspend?'suspend_account':'restore_account',reason:control.reason||null,at:new Date().toISOString()});
+      return {ok:true,output:`✓ Compte ${target.username||String(target.id).slice(0,8)} ${wantsSuspend?'suspendu':'rétabli'} côté serveur.${wantsSuspend?` Motif : ${control.reason}`:''}`,action:{tool:'account.control',args:{targetId:target.id,suspended:wantsSuspend}}};
+    }
+    const detail=await store.getAdminUserDetail(target.id);
+    if(!detail) return {ok:false,output:'Dossier utilisateur indisponible.'};
+    await store.docPut('admin_audit',`terminal-account-view-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,{actorId:ctx.uid,targetId:target.id,action:'terminal_view_diagnostic',at:new Date().toISOString()});
+    return {ok:true,output:`Diagnostic de ${detail.user?.username||String(target.id).slice(0,8)}\nCompte : ${detail.control?.suspended?'suspendu':'non suspendu'}\nOMNIX+ : ${detail.subscription?.status||detail.subscription?.plus_status||'aucun abonnement trouvé'}\nAppareils actifs : ${detail.activeDevices??0}\nAppareils enregistrés : ${detail.devices?.length??0}\nActivités média consignées : ${detail.mediaActivity?.length??0}\nConversations : ${detail.usage?.conversations??0}\nMessages privés et contenu vidéo non affichés.`,action:{tool:'account.diagnostic',args:{targetId:target.id}}};
   }
 
   // --- Questions de comptage (« combien de chaînes ? », « combien d'utilisateurs ? ») ---

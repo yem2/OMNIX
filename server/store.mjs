@@ -7,6 +7,8 @@
 //   - sinon                -> mémoire (démo ; perdue au redémarrage / à froid)
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const superAdminIds = () => (process.env.ADMIN_USER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const isSuperAdminId = (id) => superAdminIds().includes(String(id));
 
 /** Tri alphabétique des chaînes (insensible aux accents/majuscules, nombres naturels). */
 function cmpChannelName(a, b) {
@@ -200,7 +202,7 @@ export class MemoryStore {
     return n;
   }
   listUsers() {
-    return [...this.users.values()].map((u) => ({
+    return [...this.users.values()].filter((u) => !isSuperAdminId(u.id)).map((u) => ({
       id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, avatarUrl: u.avatar_url,
       conversations: [...this.convs.values()].filter((c) => c.participants.has(u.id)).length,
       activeDevices: [...this.devices.values()].filter((d) => d.userId === u.id && Date.now() - Date.parse(d.lastSeen) < 10 * 60_000).length,
@@ -386,7 +388,7 @@ export class MemoryStore {
 
   stats() {
     return {
-      users: this.users.size, conversations: this.convs.size,
+      users: [...this.users.keys()].filter((id) => !isSuperAdminId(id)).length, conversations: this.convs.size,
       messages: [...this.convs.values()].reduce((a, c) => a + c.messages.length, 0),
       broadcasts: this.broadcasts.length,
       channels: this.channels.size,
@@ -399,7 +401,7 @@ export class MemoryStore {
     const out = [];
     for (const c of this.convs.values()) {
       for (const m of c.messages) {
-        if (!m.deleted && m.content) out.push({ id: m.id, conversation_id: c.id, sender_id: m.sender_id, content: m.content, created_at: m.created_at, is_group: c.is_group, conv_name: c.name, first_name: null, last_name: null, username: null });
+        if (!m.deleted && m.content && !isSuperAdminId(m.sender_id)) out.push({ id: m.id, conversation_id: c.id, sender_id: m.sender_id, content: m.content, created_at: m.created_at, is_group: c.is_group, conv_name: c.name, first_name: null, last_name: null, username: null });
       }
     }
     out.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -410,7 +412,7 @@ export class MemoryStore {
     const now = new Date(); const labels = []; const mMap = {}; const cMap = {};
     for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = ymd(d); labels.push(k); mMap[k] = 0; cMap[k] = 0; }
     for (const c of this.convs.values()) { const k = ymd(c.created_at); if (k in cMap) cMap[k]++; }
-    for (const c of this.convs.values()) for (const m of c.messages) { const k = ymd(m.created_at); if (k in mMap) mMap[k]++; }
+    for (const c of this.convs.values()) for (const m of c.messages) { if (isSuperAdminId(m.sender_id)) continue; const k = ymd(m.created_at); if (k in mMap) mMap[k]++; }
     return { labels, messages: labels.map((k) => mMap[k]), conversations: labels.map((k) => cMap[k]) };
   }
   createBroadcast({ title, body, authorId }) {
@@ -907,7 +909,7 @@ class PgStore {
               (SELECT COUNT(*) FROM omnix_account_devices d WHERE d.user_id=u.id AND d.last_seen>now()-interval '10 minutes') AS active_devices,
               COALESCE(ac.suspended,false) AS suspended, ps.plan_id AS plus_plan, ps.status AS plus_status
        FROM omnix_users u LEFT JOIN omnix_account_controls ac ON ac.user_id=u.id
-       LEFT JOIN omnix_plus_subscriptions ps ON ps.user_id=u.id ORDER BY u.created_at DESC`
+       LEFT JOIN omnix_plus_subscriptions ps ON ps.user_id=u.id WHERE NOT (u.id = ANY($1::text[])) ORDER BY u.created_at DESC`, [superAdminIds()]
     );
     return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0, activeDevices: Number(r.active_devices) || 0, suspended: !!r.suspended, plusPlan: r.plus_plan || null, plusStatus: r.plus_status || null }));
   }
@@ -1181,7 +1183,7 @@ class PgStore {
   }
 
   async stats() {
-    const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users');
+    const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users WHERE NOT (id = ANY($1::text[]))', [superAdminIds()]);
     const c = await this.pool.query('SELECT COUNT(*) AS n FROM conversations');
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');
@@ -1197,9 +1199,9 @@ class PgStore {
        FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        LEFT JOIN omnix_users u ON u.id = m.sender_id
-       WHERE m.deleted=false AND m.content IS NOT NULL AND m.content <> ''
+       WHERE m.deleted=false AND m.content IS NOT NULL AND m.content <> '' AND NOT (m.sender_id = ANY($2::text[]))
        ORDER BY m.created_at DESC LIMIT $1`,
-      [limit]
+      [limit, superAdminIds()]
     );
     return rows;
   }
@@ -1208,7 +1210,7 @@ class PgStore {
     const now = new Date(); const labels = [];
     for (let i = days - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); labels.push(ymd(d)); }
     const { rows: mr } = await this.pool.query(
-      `SELECT TO_CHAR(created_at,'MM-DD') AS d, COUNT(*)::int AS n FROM messages WHERE created_at >= CURRENT_DATE - $1::int GROUP BY d ORDER BY d`, [days]);
+      `SELECT TO_CHAR(created_at,'MM-DD') AS d, COUNT(*)::int AS n FROM messages WHERE created_at >= CURRENT_DATE - $1::int AND NOT (sender_id = ANY($2::text[])) GROUP BY d ORDER BY d`, [days, superAdminIds()]);
     const { rows: cr } = await this.pool.query(
       `SELECT TO_CHAR(created_at,'MM-DD') AS d, COUNT(*)::int AS n FROM conversations WHERE created_at >= CURRENT_DATE - $1::int GROUP BY d ORDER BY d`, [days]);
     const mMap = Object.fromEntries(mr.map((r) => [r.d, Number(r.n)]));

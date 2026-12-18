@@ -22,6 +22,12 @@ type VItem = { id: string; archiveId: string; title: string; category: string; k
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
 const initialsOf = (n?: string) => { const p = (n || '').trim().split(/\s+/); return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?'; };
 const shortId = (id?: string) => (id ? (id.length > 16 ? id.slice(0, 10) + '…' : id) : '—');
+const formatMinorMoney = (amount: unknown, currency?: string | null) => {
+  const value = Number(amount); const code = String(currency || '').toUpperCase();
+  if (!Number.isFinite(value) || !/^[A-Z]{3}$/.test(code)) return '—';
+  try { return new Intl.NumberFormat('fr-FR', { style:'currency', currency:code }).format(value / (new Intl.NumberFormat('fr-FR',{style:'currency',currency:code}).resolvedOptions().maximumFractionDigits === 0 ? 1 : 100)); }
+  catch { return `${(value / 100).toLocaleString('fr-FR')} ${code}`; }
+};
 
 export default function Admin() {
   const { user } = useRequireAuth();
@@ -436,20 +442,25 @@ export default function Admin() {
         )}
 
         {tab === 'payments' && (
-          <section className="card" style={{ padding: 18 }}>
-            <h2 style={{ marginTop: 0, fontSize: 16 }}>Encaissements OMNIX+</h2>
-            {!paymentOverview && <p className="muted">Aucune donnée de paiement disponible. Les méthodes proposées dépendent de la configuration effective du prestataire.</p>}
+          <section className="card payments-shell" style={{ padding: 22 }}>
+            <div className="payments-heading">
+              <span className="payments-logo"><Icon n="credit" size={24} /></span>
+              <div><span className="plans-eyebrow">FINANCE · OMNIX PLUS</span><h2 style={{ margin: '4px 0', fontSize: 21 }}>Encaissements</h2><p className="muted" style={{margin:0,fontSize:13}}>Transactions confirmées par les événements du prestataire, remboursements et litiges.</p></div>
+              <span className="payments-live"><i/> Journal prestataire</span>
+            </div>
+            {!paymentOverview && <div className="payments-empty"><span className="payments-logo"><Icon n="activity" size={22} /></span><div><b>Historique indisponible</b><p className="muted">Aucune donnée de paiement n’a pu être chargée. Vérifie la configuration du prestataire et réessaie.</p></div></div>}
             {paymentOverview && <>
-              <div className="acgrid">
+              <div className="acgrid payments-kpis">
                 {[
                   ['Acceptés', paymentOverview.totals?.accepted ?? 0], ['Refusés / échoués', paymentOverview.totals?.failed ?? 0],
                   ['Remboursés', paymentOverview.totals?.refunded ?? 0], ['Litiges ouverts', paymentOverview.totals?.disputed ?? 0],
-                  ['Brut accepté', paymentOverview.totals?.currency ? `${(Number(paymentOverview.totals.grossMinor || 0) / 100).toLocaleString('fr-FR')} ${paymentOverview.totals.currency}` : 'Devise non renseignée'],
+                  ['Brut accepté', paymentOverview.totals?.currency ? formatMinorMoney(paymentOverview.totals.grossMinor, paymentOverview.totals.currency) : 'Devise non renseignée'],
                 ].map(([label,value]) => <div className="kpi" key={String(label)}><span className="muted">{label}</span><b style={{ display:'block',fontSize:24,marginTop:8 }}>{value}</b></div>)}
               </div>
-              <p className="muted" style={{fontSize:12}}>Les statuts et devises proviennent des événements enregistrés du prestataire de paiement. Les moyens activés ne sont pas supposés ici ; voir la configuration réelle du compte fournisseur.</p>
-              <div style={{overflowX:'auto'}}><table className="actable" style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{textAlign:'left'}}>{['Date','Client','Offre','Montant','Statut','Litige / reçu'].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead><tbody>
-                {(paymentOverview.items || []).map((p:any)=><tr key={p.id} style={{borderTop:'1px solid var(--line)'}}><td style={td}>{p.created_at ? new Date(p.created_at).toLocaleString() : '—'}</td><td style={td}>{[p.first_name,p.last_name].filter(Boolean).join(' ') || p.username || shortId(p.user_id)}</td><td style={td}>{p.plan_id || '—'}</td><td style={td}>{p.currency ? `${(Number(p.amount_minor||0)/100).toLocaleString('fr-FR')} ${p.currency}` : '—'}</td><td style={td}>{p.status || '—'}</td><td style={td}>{p.disputed ? 'Litige ouvert' : p.receipt_url ? <a href={p.receipt_url} target="_blank" rel="noreferrer">Reçu</a> : '—'}</td></tr>)}
+              <div className="payments-table-head"><div><h3>Activité récente</h3><p className="muted">Jusqu’à 300 transactions · triées de la plus récente à la plus ancienne</p></div><span className="pill">{(paymentOverview.items || []).length} lignes</span></div>
+              <p className="muted" style={{fontSize:12}}>Statuts et devises affichés selon les événements réellement reçus. Les moyens de paiement activés sont configurés dans le compte prestataire.</p>
+              <div style={{overflowX:'auto'}}><table className="actable payments-table" style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{textAlign:'left'}}>{['Date','Client','Offre','Montant','Statut','Litige / reçu'].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead><tbody>
+                {(paymentOverview.items || []).map((p:any)=><tr key={p.id} style={{borderTop:'1px solid var(--line)'}}><td style={td}>{p.created_at ? new Date(p.created_at).toLocaleString('fr-FR') : '—'}</td><td style={td}><b>{[p.first_name,p.last_name].filter(Boolean).join(' ') || p.username || shortId(p.user_id)}</b><small className="muted" style={{display:'block'}}>{shortId(p.user_id)}</small></td><td style={td}>{p.plan_id || '—'}</td><td style={td}><b>{formatMinorMoney(p.amount_minor,p.currency)}</b></td><td style={td}><span className={`payment-status status-${String(p.status||'unknown').toLowerCase().replace(/[^a-z0-9_-]/g,'-')}`}>{p.status || 'inconnu'}</span></td><td style={td}>{p.disputed ? <span className="payment-dispute">Litige ouvert</span> : p.receipt_url ? <a href={p.receipt_url} target="_blank" rel="noreferrer">Voir reçu ↗</a> : '—'}</td></tr>)}
                 {!(paymentOverview.items || []).length && <tr><td style={td} colSpan={6}>Aucune transaction prestataire enregistrée.</td></tr>}
               </tbody></table></div>
             </>}
@@ -817,7 +828,8 @@ type CmdLine = { id: number; kind: 'in' | 'out' | 'err' | 'sys'; text: string; a
 const sortCh = (a: Ch, b: Ch) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base', numeric: true });
 const CMD_TIPS = [
   'Combien de chaînes sont actives ?', 'Montre les chaînes d’information', 'Trie les chaînes par ordre alphabétique',
-  'Vérifie la disponibilité de France 24', 'Annonce une maintenance demain à 22 h', 'Résume l’état de la plateforme', 'Que peux-tu faire ?',
+  'Vérifie la disponibilité de France 24', 'Diagnostique le compte avec UID …', 'Suspends le compte UID … motif « … »',
+  'Désactive les paiements de la formule annuelle', 'Annonce une maintenance demain à 22 h', 'Résume l’état de la plateforme', 'Que peux-tu faire ?'
 ];
 function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   const [lines, setLines] = useState<CmdLine[]>([]);
