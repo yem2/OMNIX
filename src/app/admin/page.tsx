@@ -49,6 +49,7 @@ export default function Admin() {
   const [requests, setRequests] = useState<CR[]>([]);
   const [set, setSet] = useState<Settings>({});
   const [err, setErr] = useState('');
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [title, setTitle] = useState(''); const [body, setBody] = useState('');
   const [q, setQ] = useState('');
   const [cName, setCName] = useState(''); const [cCat, setCCat] = useState(''); const [cOrig, setCOrig] = useState(''); const [cFr, setCFr] = useState('');
@@ -81,6 +82,7 @@ export default function Admin() {
       setChannels((Array.isArray(ch) ? ch : []).slice().sort((a, b) => String(a.name || b.channel_name || '').localeCompare(String(b.name || b.channel_name || ''), 'fr', { sensitivity: 'base', numeric: true }))); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
       setVods(Array.isArray(vd) ? vd : []); setPaymentOverview(payments);
       setPlans(Array.isArray(pl?.items) && pl.items.length === DEFAULT_PLANS.length && pl.items.every((p: any) => DEFAULT_PLANS.some((base) => base.id === p.id) && Array.isArray(p.benefits)) ? pl.items : DEFAULT_PLANS);
+      setLastRefreshed(new Date());
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
   useEffect(() => {
@@ -309,7 +311,7 @@ export default function Admin() {
       <div className="acmain">
         <header className="achead">
           <h1>{TITLES[tab]}</h1>
-          <span className="pill"><span className="dot" /> Plateforme en ligne</span>
+          <span className="pill" role="status" title={err || undefined}><span className="dot" style={{ background: err ? '#ef4444' : lastRefreshed ? '#22c55e' : '#f59e0b' }} /> {err ? 'Synchronisation en erreur' : lastRefreshed ? `Données actualisées à ${lastRefreshed.toLocaleTimeString('fr-FR')}` : 'Chargement des données…'}</span>
           <span style={{ marginLeft: 'auto' }} />
           <button className="btn ghost" onClick={load} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon n="refresh" size={18} /> Actualiser

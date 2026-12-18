@@ -130,6 +130,31 @@ function Data() {
   );
 }
 
+function Accessibility() {
+  const [contrast, setContrast] = useState(false); const [motion, setMotion] = useState(false); const [textScale, setTextScale] = useState('normal');
+  useEffect(() => {
+    try {
+      const c = localStorage.getItem('omnix.a11y.contrast') === 'high';
+      const m = localStorage.getItem('omnix.a11y.motion') === 'reduced';
+      const s = localStorage.getItem('omnix.a11y.textScale') || 'normal';
+      setContrast(c); setMotion(m); setTextScale(s);
+      document.documentElement.dataset.contrast = c ? 'high' : 'normal';
+      document.documentElement.dataset.motion = m ? 'reduced' : 'full';
+      document.documentElement.dataset.textScale = s;
+    } catch { /* Stockage local désactivé : les contrôles restent utilisables en mémoire. */ }
+  }, []);
+  const apply = (key: string, value: string) => {
+    try { localStorage.setItem(`omnix.a11y.${key}`, value); } catch { /* préférence de session uniquement */ }
+    document.documentElement.dataset[key] = value;
+  };
+  return <section className="card"><h2>Accessibilité et confort</h2>
+    <label className="row sw"><span style={{ flex: 1 }}>Contraste renforcé</span><input type="checkbox" checked={contrast} onChange={(e) => { setContrast(e.target.checked); apply('contrast', e.target.checked ? 'high' : 'normal'); }} /></label>
+    <label className="row sw"><span style={{ flex: 1 }}>Réduire les animations</span><input type="checkbox" checked={motion} onChange={(e) => { setMotion(e.target.checked); apply('motion', e.target.checked ? 'reduced' : 'full'); }} /></label>
+    <label className="row"><span style={{ flex: 1 }}>Taille du texte</span><select aria-label="Taille du texte" value={textScale} onChange={(e) => { setTextScale(e.target.value); apply('textScale', e.target.value); }}><option value="normal">Normale</option><option value="large">Grande</option><option value="larger">Très grande</option></select></label>
+    <small className="muted">Ces préférences sont enregistrées sur cet appareil.</small>
+  </section>;
+}
+
 const LOCALE_LABEL: Record<string, string> = { fr: 'Français', en: 'English', es: 'Español', pt: 'Português', ar: 'العربية' };
 
 function Language() {
@@ -171,6 +196,7 @@ export default function Settings() {
       <Toggles title="Confidentialité" path={E.privacy} items={[['showEmail', 'Afficher mon e-mail'], ['showPhone', 'Afficher mon téléphone'], ['showCity', 'Afficher ma ville'], ['showBirthYear', 'Afficher mon année de naissance'], ['showFollowers', 'Afficher mes abonnés'], ['showFollowing', 'Afficher mes abonnements'], ['showRelationship', 'Afficher ma situation amoureuse'], ['showWork', 'Afficher mon travail']]} />
       <Toggles title="Messages" path={E.messaging} items={[['showOnlineStatus', 'Statut en ligne'], ['readReceiptsEnabled', 'Accusés de lecture'], ['notifyMessages', 'Notifications de messages']]} />
       <Toggles title="Notifications" path={E.notifPrefs} items={[['notifyLikes', 'J’aime'], ['notifyComments', 'Commentaires'], ['notifyMentions', 'Mentions'], ['notifyReposts', 'Republications'], ['notifyTags', 'Identifications']]} />
+      <Accessibility />
       <Language />
       <Push />
       <Blocked />

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './extra.css';
 import './ui.css';
+import './a11y.css';
 import Providers from '@/components/Providers';
 import Shell from '@/components/Shell';
 import { BRAND } from '@/lib/brand';
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#ffffff' }, { media: '(prefers-color-scheme: dark)', color: '#1c1830' }], width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 // Applique le thème choisi avant l'affichage (évite le flash clair/sombre)
-const THEME = "try{var t=localStorage.getItem('omnix.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}";
+const THEME = "try{var d=document.documentElement,t=localStorage.getItem('omnix.theme');if(t)d.dataset.theme=t;['contrast','motion','textScale'].forEach(function(k){var v=localStorage.getItem('omnix.a11y.'+k);if(v)d.dataset[k]=v})}catch(e){}";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
