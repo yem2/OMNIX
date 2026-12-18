@@ -416,13 +416,16 @@ export const DEFAULT_CHANNELS = [
   { name: 'GNF TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://oqgdrb8my4rm-hls-live.5centscdn.com/GNF02/bcea197d8b00f79cb716c6288a861000.sdp/playlist.m3u8', logo: 'https://i.imgur.com/vCB7u0e.png', sort: 328 },
   { name: 'NuView TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_002/Stream/playlist.m3u8', logo: 'https://i.imgur.com/dYRJ7F0.png', sort: 329 },
   { name: 'ROV TV (Afrique du Sud)', group: 'Afrique', playUrl: 'https://viewmedia7219.bozztv.com/wmedia/viewmedia100/web_012/Stream/playlist.m3u8', logo: 'https://i.imgur.com/sbeuEYY.png', sort: 330 },
+  // Diffusions officielles gratuites publiées par les diffuseurs sur leurs chaînes YouTube.
+  { name: 'Channels Television (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/live/W8nThq62Vb4', logo: '', sort: 344 },
+  { name: 'NTA Live (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UCaiRlJZKn0bMRNutRWArrrg/live', logo: '', sort: 345 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 10;
+export const CATALOG_VERSION = 11;
 // Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
 // identifiées par leur playUrl (idempotent).
 export const CATALOG_RENAMES = [

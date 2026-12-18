@@ -31,6 +31,25 @@ const QUALITIES: [string, string][] = [['auto', 'Auto'], ['1080', '1080p'], ['78
 const LADDER = QUALITIES.map((x) => x[0]);
 const PAGE = 120;
 
+function youtubeEmbedUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (!['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(u.hostname) && u.hostname !== 'youtu.be') return null;
+    if (u.hostname === 'youtu.be') {
+      const id = u.pathname.split('/').filter(Boolean)[0];
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1` : null;
+    }
+    const parts = u.pathname.split('/').filter(Boolean);
+    const id = u.searchParams.get('v') || (['live', 'embed', 'shorts'].includes(parts[0]) ? parts[1] : null);
+    if (id) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1`;
+    const channelIndex = parts.indexOf('channel');
+    if (channelIndex >= 0 && parts[channelIndex + 1] && parts[channelIndex + 2] === 'live') {
+      return `https://www.youtube-nocookie.com/embed/live_stream?channel=${encodeURIComponent(parts[channelIndex + 1])}&autoplay=1`;
+    }
+  } catch {}
+  return null;
+}
+
 export default function Iptv() {
   const { user } = useRequireAuth();
   const [tab, setTab] = useState<'omnix' | 'mes' | 'mine'>('omnix');
@@ -167,7 +186,7 @@ export default function Iptv() {
           {reqSent && <p className="muted">{reqMsg || 'Merci, votre demande a été transmise à OMNIX.'}</p>}
         </div>
       )}
-      {now && <div className="card"><b>{now.name}</b><Player ref={playerRef} src={now.src} relay={now.relay} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} /></div>}
+      {now && <div className="card"><b>{now.name}</b>{youtubeEmbedUrl(now.src) ? <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', marginTop: 8 }}><iframe title={now.name} src={youtubeEmbedUrl(now.src)!} allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, borderRadius: 10 }} /></div> : <Player ref={playerRef} src={now.src} relay={now.relay} chanKey={now.ch.url} proxy={proxied} live onReconnect={(n) => play(now.ch, n)} />}</div>}
       <div className="row" style={{ marginBottom: 8 }}><small style={{ flex: 1 }}>Qualité de lecture</small><select style={{ maxWidth: 130 }} value={qual} onChange={(e) => { setQual(e.target.value); try { localStorage.setItem('omnix.tvq', e.target.value); } catch {} }}>{QUALITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="tabs" style={{ marginBottom: 12 }}>
         <button className={tab === 'omnix' ? 'on' : ''} onClick={() => setTab('omnix')}>Chaînes OMNIX</button>
