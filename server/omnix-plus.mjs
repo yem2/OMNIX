@@ -197,6 +197,9 @@ export async function omnixPlusRoute(method, path, ctx) {
     if (!PRICE_ENV[planId]) throw new ApiError(400, 'Formule OMNIX+ invalide');
     if (body.acceptTerms !== true) throw new ApiError(400, 'Accepte les conditions de vente avant de poursuivre');
     const store = await pgStore();
+    const plansConfig = await store.docGet('site_config', 'plans');
+    const selectedPlan = Array.isArray(plansConfig?.items) ? plansConfig.items.find((p) => p.id === planId) : null;
+    if (!selectedPlan || selectedPlan.active !== true) throw new ApiError(403, 'Les paiements de cette formule sont désactivés par l’administration.');
     const client = await store.pool.connect();
     try {
       await client.query('BEGIN');

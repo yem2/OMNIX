@@ -664,7 +664,7 @@ export default function Admin() {
             <div className="card admin-plan-note"><b>Configuration OMNIX+</b><p>Tu peux préparer les trois offres et afficher des tarifs uniquement après validation. Les souscriptions restent désactivées tant qu’un prestataire de paiement, les conditions légales et la vérification serveur des droits ne sont pas en place.</p></div>
             {plans.map((plan) => (
               <article className="card admin-plan-editor" key={plan.id}>
-                <div className="admin-plan-top"><div><h2>{plan.name}</h2><small className="muted">{plan.duration} · {plan.billingMode}</small></div><label className="admin-plan-toggle"><input type="checkbox" checked={plan.active} onChange={(e) => patchPlan(plan.id, { active: e.target.checked })} /> Affichée</label></div>
+                <div className="admin-plan-top"><div><h2>{plan.name}</h2><small className="muted">{plan.duration} · {plan.billingMode}</small></div><label className="admin-plan-toggle"><input type="checkbox" checked={plan.active} onChange={(e) => patchPlan(plan.id, { active: e.target.checked })} /> Paiements activés</label></div>
                 <label>Nom de la formule<input value={plan.name} maxLength={48} onChange={(e) => patchPlan(plan.id, { name: e.target.value })} /></label>
                 <label>Présentation<input value={plan.description} maxLength={180} onChange={(e) => patchPlan(plan.id, { description: e.target.value })} /></label>
                 <p className="muted" style={{ margin: 0, fontSize: 12 }}><b>Durée / facturation :</b> {plan.duration} · {plan.billingMode === 'one-time' ? 'paiement unique' : plan.billingMode === 'annual' ? 'renouvellement annuel' : 'renouvellement mensuel'}</p>

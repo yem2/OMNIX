@@ -213,6 +213,24 @@ async function handleOne(store, ctx, part, H) {
     return { ok: true, output: `uid=${ctx.uid || '—'}\nrole=super-admin\nadmin_user_ids=${ids.length ? ids.length + ' configuré(s)' : 'ouvert (mode démo)'}` };
   }
 
+  // --- Commandes de facturation : modifient l'état serveur, pas seulement l'affichage ---
+  if (has(/\b(paiements?|encaissements?|checkout)\b/) && has(/\b(monthly|mensuel|mensuelle|annual|annuel|annuelle|lifetime|a vie|à vie)\b/)) {
+    const planId = /\b(monthly|mensuel|mensuelle)\b/.test(t) ? 'monthly' : /\b(annual|annuel|annuelle)\b/.test(t) ? 'annual' : 'lifetime';
+    const disable = has(/\b(desactive[rz]?|désactive[rz]?|coupe[rz]?|ferme[rz]?|disable|off|bloque[rz]?)\b/);
+    const enable = has(/\b(active[rz]?|activer|ouvre[rz]?|enable|on|autorise[rz]?)\b/) && !disable;
+    const config = await store.docGet('site_config', 'plans');
+    if (!Array.isArray(config?.items)) return { ok:false, output:'Aucun catalogue de formules enregistré. Enregistre d’abord les offres dans « Offres OMNIX+ ».' };
+    if (!enable && !disable) {
+      const p=config.items.find((x)=>x.id===planId);
+      return { ok:true, output:`Paiements ${planId}: ${p?.active ? 'activés' : 'désactivés'}. Demande « active les paiements mensuels » ou « désactive les paiements mensuels » pour modifier.` };
+    }
+    const items=config.items.map((p)=>p.id===planId?{...p,active:enable}:p);
+    if (!items.some((p)=>p.id===planId)) return { ok:false, output:`Formule ${planId} absente du catalogue.` };
+    await store.docPut('site_config','plans',{...config,items,updatedAt:new Date().toISOString(),updatedBy:ctx.uid});
+    await store.docPut('admin_audit',`payment-toggle-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,{actorId:ctx.uid,action:'toggle_plan_payments',planId,enabled:enable,at:new Date().toISOString()});
+    return {ok:true,output:`✓ Paiements ${enable?'activés':'désactivés'} pour la formule ${planId}. Le serveur appliquera ce réglage à toute nouvelle session Checkout.`,action:{tool:'billing.plan.toggle',args:{planId,enabled:enable}}};
+  }
+
   // --- Réglages (avant « active/désactive » pour « active les inscriptions ») ---
   if (has(/\bmaintenance\b/, /\binscriptions?\b/, /\bsignup\b/, /\bbanniere\b/, /\bbanner\b/)) {
     const on = has(/\b(active[rz]?|activer|mets?|mettre|passe[rz]?|allume[rz]?|ouvre[rz]?|enable|on)\b/) && !has(/\b(desactive[rz]?|desactiver|coupe[rz]?|ferme[rz]?|disable|off)\b/);
