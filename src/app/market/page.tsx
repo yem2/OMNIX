@@ -1,15 +1,18 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/Icons';
 import { api } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
+import { reportItem } from '@/components/report';
 
 type Listing = { id: string; title: string; description?: string | null; price: number; currency: string; category: string; city?: string | null; condition?: string | null; photoUrl?: string | null; sellerId?: string | null; sellerName?: string | null; status?: string; mine?: boolean; createdAt?: string };
 const CATS = ['Divers', 'Électronique', 'Mode', 'Maison', 'Véhicules', 'Services', 'Emploi', 'Immobilier', 'Loisirs'];
 
 export default function Market() {
   const { user } = useRequireAuth();
+  const router = useRouter();
   const [items, setItems] = useState<Listing[] | null>(null);
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
@@ -44,6 +47,15 @@ export default function Market() {
   const toggleSold = async (l: Listing) => {
     try { await api(E.marketListing(l.id), { method: 'PUT', body: { status: l.status === 'sold' ? 'active' : 'sold' } }); load(); } catch (e: any) { setErr(e.message); }
   };
+  const contactSeller = async (listing: Listing) => {
+    if (!listing.sellerId) { setErr('Le profil vendeur n’est pas disponible pour cette annonce.'); return; }
+    try {
+      const response: any = await api(E.conversations, { method: 'POST', body: { memberIds: [listing.sellerId], members: [{ id: listing.sellerId, firstName: listing.sellerName }] } });
+      const conversationId = response?.id ?? response?.conversation?.id ?? response?.data?.id;
+      if (conversationId) router.push(`/messages/${conversationId}`);
+      else setErr('La conversation n’a pas pu être ouverte. Réessaie depuis la messagerie.');
+    } catch (e: any) { setErr(e.message || 'Impossible de contacter le vendeur.'); }
+  };
 
   if (!user) return null;
   return (
@@ -52,6 +64,9 @@ export default function Market() {
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
         Petites annonces entre membres OMNIX. La mise en relation se fait par messagerie : aucun paiement n’est traité dans l’application.
       </p>
+      <aside className="card" style={{ borderLeft: '3px solid var(--accent)', fontSize: 13 }} aria-label="Conseils de sécurité">
+        <b>Achète et vends prudemment</b><ul style={{ margin: '6px 0 0', paddingLeft: 20 }}><li>Vérifie l’article et le vendeur avant tout paiement.</li><li>Privilégie une rencontre dans un lieu public et ne partage jamais de code confidentiel.</li><li>OMNIX ne conserve ni ne garantit les paiements entre membres.</li></ul>
+      </aside>
       <button className="btn ghost" style={{ marginBottom: 12 }} onClick={() => { setShow((v) => !v); setOk(''); }}><Icon n="plus" size={18} /> Déposer une annonce</button>
       {show && (
         <div className="card" style={{ marginBottom: 12 }}>
@@ -88,12 +103,15 @@ export default function Market() {
             <b style={{ fontSize: 12.5, lineHeight: 1.25 }}>{l.title}</b>
             <small style={{ fontSize: 12, color: 'var(--txt)', fontWeight: 700 }}>{l.price ? `${l.price.toLocaleString('fr-FR')} ${l.currency}` : 'À discuter'}</small>
             <small style={{ fontSize: 11, color: 'var(--mut)' }}>{l.category}{l.city ? ` · ${l.city}` : ''}</small>
-            {l.mine && (
+            {l.mine ? (
               <span className="row" style={{ gap: 6 }}>
                 <button className="btn ghost" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => toggleSold(l)}>{l.status === 'sold' ? 'Rouvrir' : 'Marquer vendu'}</button>
                 <button className="btn ghost" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => remove(l.id)}>Suppr.</button>
               </span>
-            )}
+            ) : <span className="row" style={{ gap: 6 }}>
+              {l.sellerId && <button className="btn" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => void contactSeller(l)}>Contacter le vendeur</button>}
+              <button className="btn ghost" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => void reportItem('listing', l.id)}>Signaler</button>
+            </span>}
           </div>
         ))}
       </div>

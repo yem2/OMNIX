@@ -4,6 +4,7 @@ import Icon from '@/components/Icons';
 import { api, ago } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
+import { reportItem } from '@/components/report';
 
 type Cm = { id: string; name: string; description?: string | null; theme?: string; membersCount?: number; joined?: boolean; creatorId?: string; posts?: Post[] };
 type Post = { id: string; authorId?: string; authorName: string; content: string; createdAt: string };
@@ -62,6 +63,7 @@ export default function Communities() {
       <p className="muted" style={{ marginTop: -6 }}>{open.theme || 'Général'} · {open.membersCount || 0} membre{(open.membersCount || 0) > 1 ? 's' : ''}{open.description ? ` — ${open.description}` : ''}</p>
       <div className="row" style={{ marginBottom: 12 }}>
         <button className={'btn ' + (open.joined ? 'ghost' : '')} onClick={() => join(open)}>{open.joined ? 'Quitter' : 'Rejoindre'}</button>
+        {open.creatorId !== user.id && <button className="btn ghost" onClick={() => void reportItem('community', open.id)}>Signaler cette communauté</button>}
       </div>
       {open.joined && (
         <div className="card" style={{ marginBottom: 12 }}>
