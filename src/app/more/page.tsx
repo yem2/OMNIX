@@ -5,7 +5,6 @@ import { useAuth, useRequireAuth } from '@/lib/auth';
 import { NAV_GROUPS } from '@/lib/navigation';
 import { useAdminAccess } from '@/lib/admin-access';
 import Icon from '@/components/Icons';
-import { BRAND } from '@/lib/brand';
 
 export default function More() {
   const { user } = useRequireAuth();
@@ -39,7 +38,6 @@ export default function More() {
           <button className="row" onClick={async () => { await signOut(); router.replace('/login'); }}><span className="mi"><Icon n="out" size={20} /></span><b>Se déconnecter</b></button>
         </div>
       </section>
-      <p className="foot">{BRAND.name}<br />Auteur : {BRAND.author}</p>
     </section>
   );
 }

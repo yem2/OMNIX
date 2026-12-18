@@ -9,6 +9,8 @@ import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import type { Reel } from '@/lib/types';
 
+type NewsReel = { id: string; titre: string; source: string; url: string; videoId: string; publie?: string | null };
+
 type ItemProps = { r: Reel; index: number; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; onVisible: (i: number) => void };
 
 function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps) {
@@ -67,9 +69,22 @@ function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps)
   );
 }
 
+function NewsReelCard({ item, index, onVisible }: { item: NewsReel; index: number; onVisible: (i: number) => void }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) onVisible(index); }, { threshold: 0.65 });
+    io.observe(el); return () => io.disconnect();
+  }, [index, onVisible]);
+  return <section ref={box} className="reel news-reel">
+    <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId)}?playsinline=1&rel=0`} title={`${item.source} — ${item.titre}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+    <div className="news-reel-overlay"><span>ACTUALITÉ · {item.source}</span><b>{item.titre}</b><a href={item.url} target="_blank" rel="noopener noreferrer">Voir la publication originale ↗</a></div>
+  </section>;
+}
+
 export default function Reels() {
   const { user } = useRequireAuth();
-  const [items, setItems] = useState<Reel[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(true);
+  const [items, setItems] = useState<Reel[]>([]); const [newsItems, setNewsItems] = useState<NewsReel[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(true);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [active, setActive] = useState(0); const [muted, setMuted] = useState(true);
   const seed = useRef(String(Date.now())); const box = useRef<HTMLDivElement>(null); const last = useRef(Date.now());
 
@@ -83,7 +98,20 @@ export default function Reels() {
     setBusy(false);
   }, []);
   useEffect(() => { if (user) load(1); }, [user, load]);
-  useEffect(() => { if (more && !busy && items.length > 0 && active >= items.length - 3) load(page + 1); }, [active, items.length, more, busy, page, load]);
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    const refreshNews = () => api<any>(E.newsItems, { query: { media: 'video' } }).then((r) => {
+      if (!alive) return;
+      const fresh = (Array.isArray(r?.items) ? r.items : []).filter((x: any) => x.videoId && (x.sourceId === 'equinoxe-youtube' || x.sourceId === 'canal2-youtube')).slice(0, 8);
+      setNewsItems(fresh);
+    }).catch(() => {});
+    void refreshNews();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshNews(); }, 5 * 60 * 1000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [user]);
+  const offset = newsItems.length;
+  useEffect(() => { if (more && !busy && items.length > 0 && active - offset >= items.length - 3) load(page + 1); }, [active, offset, items.length, more, busy, page, load]);
   const onVisible = useCallback((i: number) => setActive(i), []);
   // Actualisation automatique : nouveau tirage au retour dans l'app (2 min) et toutes les 3 min si on est au début
   const reload = useCallback(() => {
@@ -102,7 +130,8 @@ export default function Reels() {
   return (
     <div className="tt" ref={box}>
       <button className="mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Activer le son' : 'Couper le son'}><Icon n={muted ? 'mute' : 'volume'} size={20} /></button>
-      {items.map((r, i) => <Item key={r.id} r={r} index={i} active={i === active} near={Math.abs(i - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} />)}
+      {newsItems.map((item, i) => <NewsReelCard key={item.id} item={item} index={i} onVisible={onVisible} />)}
+      {items.map((r, i) => <Item key={r.id} r={r} index={i + offset} active={i + offset === active} near={Math.abs(i + offset - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} />)}
       {items.length === 0 && <div className="empty">{err || (busy ? 'Chargement…' : 'Aucun reel pour le moment.')}</div>}
     </div>
   );

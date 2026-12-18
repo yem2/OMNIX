@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/Icons';
-import { api, media } from '@/lib/api';
+import Artwork from '@/components/Artwork';
+import { api } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 
-type Album = { id: string; archiveId: string; title: string; artist?: string | null; category: string; license?: string | null; description?: string | null; thumbnail?: string };
+type Album = { id: string; archiveId: string; title: string; artist?: string | null; category: string; license?: string | null; description?: string | null; thumbnail?: string; createdAt?: string | null; sort?: number };
 type Track = { index: number; name: string; title: string; url: string; duration?: number | null; format?: string | null; size?: number | null };
 
+const addedDate = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const fmt = (s?: number | null) => {
   if (!s) return '';
   const m = Math.floor(s / 60), r = Math.round(s % 60);
@@ -35,7 +37,10 @@ export default function Music() {
       .catch((e: any) => { setItems([]); setErr('Catalogue musique indisponible : ' + (e?.message || 'erreur')); });
   }, [user]);
 
-  const shown = useMemo(() => (items || []).filter((a) => (!cat || a.category === cat) && (!q || `${a.title} ${a.artist || ''} ${a.description || ''}`.toLowerCase().includes(q.toLowerCase()))), [items, cat, q]);
+  const shown = useMemo(() => (items || []).filter((a) => (!cat || a.category === cat) && (!q || `${a.title} ${a.artist || ''} ${a.description || ''}`.toLowerCase().includes(q.toLowerCase()))).slice().sort((a, b) => {
+    const dateDiff = Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '');
+    return Number.isFinite(dateDiff) && dateDiff !== 0 ? dateDiff : (a.sort || 0) - (b.sort || 0);
+  }), [items, cat, q]);
 
   const playTrack = async (al: Album, t: Track) => {
     setCur({ album: al, track: t });
@@ -69,16 +74,13 @@ export default function Music() {
     <>
       <h1>Musique &amp; audio</h1>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
-        Classiques du domaine public (Musopen), concerts publiés par les artistes (Live Music Archive) et livres audio (LibriVox).
-        Flux audio MP3 sans DRM, lus directement depuis Internet Archive.
+        Musique et livres audio libres ou autorisés, lus depuis Internet Archive. Les ajouts les plus récents au catalogue OMNIX apparaissent d’abord ; cela ne signifie pas nécessairement une sortie musicale récente.
       </p>
 
       {cur && (
         <div className="card" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', background: 'var(--field)', flex: '0 0 auto', display: 'grid', placeItems: 'center' }}>
-              {cur.album.thumbnail ? <img src={cur.album.thumbnail} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Icon n="music" size={26} />}
-            </span>
+            <span style={{ width: 64, flex: '0 0 auto' }}><Artwork src={cur.album.thumbnail} title={cur.album.title} kind="music" ratio="1 / 1" /></span>
             <div style={{ flex: 1, minWidth: 180 }}>
               <b style={{ display: 'block' }}>{cur.track.title}</b>
               <small className="muted">{cur.album.title}{cur.album.artist ? ` — ${cur.album.artist}` : ''}</small>
@@ -135,12 +137,11 @@ export default function Music() {
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))' }}>
         {shown.map((al) => (
           <button key={al.id} className="chan" onClick={() => openAlbum(al)} disabled={busy === al.id} style={{ textAlign: 'left', justifyItems: 'stretch' }}>
-            <span style={{ position: 'relative', display: 'block', width: '100%', aspectRatio: '1 / 1', background: 'var(--field)', borderRadius: 8, overflow: 'hidden' }}>
-              {al.thumbnail ? <img src={al.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="ph"><Icon n="music" size={30} /></span>}
-            </span>
+            <Artwork src={al.thumbnail} title={al.title} kind="music" ratio="1 / 1" />
             <b style={{ fontSize: 12.5, lineHeight: 1.25 }}>{al.title}</b>
             <small style={{ fontSize: 11, color: 'var(--mut)' }}>{al.artist || 'Artiste inconnu'}</small>
             <small style={{ fontSize: 10.5, color: 'var(--mut)' }}>{busy === al.id ? 'Chargement…' : al.category}</small>
+            {addedDate(al.createdAt) && <small className="catalog-added">Ajout OMNIX · {addedDate(al.createdAt)}</small>}
           </button>
         ))}
       </div>

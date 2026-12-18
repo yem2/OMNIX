@@ -85,10 +85,7 @@ export default function StatusPage() {
         </>
       )}
 
-      <p className="foot">
-        Page publique — OMNIX<br />
-        <Link href="/">Retour à l’accueil</Link>
-      </p>
+      <p className="foot"><Link href="/">Retour à l’accueil</Link></p>
     </div>
   );
 }

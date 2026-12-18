@@ -5,6 +5,7 @@ import Icon from '@/components/Icons';
 import PostCard from '@/components/PostCard';
 import Stories from '@/components/Stories';
 import Suggestions from '@/components/Suggestions';
+import NewsHighlights from '@/components/NewsHighlights';
 import { api, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
@@ -166,12 +167,13 @@ export default function Feed() {
         <button className="rbtn" onClick={refresh} aria-label="Actualiser le fil"><Icon n="refresh" size={18} /></button>
       </div>
       <Stories key={tick} />
+      <NewsHighlights />
       {posts.map((p, i) => <div key={p.id}><PostCard post={p} />{i === 1 && <Suggestions />}</div>)}
       {err && <p className="err muted">{err}</p>}
       {!aBusy && !err && posts.length === 0 && <p className="muted">Aucune publication pour le moment.</p>}
       {aMore && !aBusy && <div className="muted" style={{ textAlign: 'center', padding: '6px 0' }}><button className="btn ghost" onClick={() => (catRef.current === 'video' ? startVideos() : startAll())}>Voir plus</button></div>}
       <div ref={sentinel} className="muted" style={{ textAlign: 'center', padding: '18px 0', minHeight: 20 }}>
-        {aBusy ? 'Chargement…' : aMore ? '' : (posts.length ? '— Fin du fil —' : '')}
+        {aBusy ? 'Chargement…' : aMore ? '' : (posts.length ? 'Vous êtes à jour' : '')}
       </div>
     </>
   );

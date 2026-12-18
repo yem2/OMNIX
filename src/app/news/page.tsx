@@ -17,7 +17,7 @@ const agoNews = (d?: string | null) => {
   const h = Math.round(diff / 60); if (h < 24) return `il y a ${h} h`;
   const j = Math.round(h / 24); return `il y a ${j} j`;
 };
-type Item = { id: string; titre: string; resume?: string; source: string; rubrique: string; url: string; image?: string | null; publie?: string | null };
+type Item = { id: string; titre: string; resume?: string; source: string; rubrique: string; url: string; image?: string | null; publie?: string | null; videoId?: string | null; type?: string };
 type Src = { id: string; nom: string; rubrique: string };
 
 export default function News() {
@@ -44,7 +44,7 @@ export default function News() {
     <>
       <h1>Actualités</h1>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
-        Titres agrégeés depuis des flux RSS publics (Africanews, RFI Afrique, France 24, BBC Afrique). Chaque article s’ouvre sur le site de sa source.
+        Articles et vidéos récents d’Africanews, RFI Afrique, France 24, BBC Afrique, Équinoxe TV et Canal 2 International. Les publications vidéo ouvrent la chaîne officielle.
       </p>
       <div className="tabs" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
         <button className={rub === '' ? 'on' : ''} onClick={() => setRub('')}>Tout</button>

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/Icons';
 import Player from '@/components/Player';
+import Artwork from '@/components/Artwork';
 import { api } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
@@ -9,11 +10,12 @@ import { E } from '@/lib/endpoints';
 type Item = {
   id: string; archiveId: string; title: string; category: string; kind: string;
   year?: number | null; license?: string | null; description?: string | null;
-  thumbnail?: string; ageGated?: boolean;
+  thumbnail?: string; ageGated?: boolean; createdAt?: string | null; sort?: number;
 };
 type Ep = { index: number; name: string; url: string; duration?: number | null };
 
 const PAGE = 60;
+const addedDate = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const fmtDur = (s?: number | null) => {
   if (!s) return '';
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
@@ -42,7 +44,10 @@ export default function Vod() {
   }, [user, adultOk]);
 
   const isAdult = (it: Item) => it.ageGated || /18\+\s*$/.test(it.category || '');
-  const visible = useMemo(() => (items || []).filter((it) => !isAdult(it) || adultOk), [items, adultOk]);
+  const visible = useMemo(() => (items || []).filter((it) => !isAdult(it) || adultOk).slice().sort((a, b) => {
+    const dateDiff = Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '');
+    return Number.isFinite(dateDiff) && dateDiff !== 0 ? dateDiff : (a.sort || 0) - (b.sort || 0);
+  }), [items, adultOk]);
   const countByCat = useMemo(() => visible.reduce<Record<string, number>>((a, it) => { a[it.category] = (a[it.category] || 0) + 1; return a; }, {}), [visible]);
   const shown = useMemo(() => visible.filter((it) => (!cat || it.category === cat) && (!q || `${it.title} ${it.description || ''}`.toLowerCase().includes(q.toLowerCase()))), [visible, cat, q]);
   useEffect(() => { setMax(PAGE); }, [cat, q]);
@@ -71,8 +76,7 @@ export default function Vod() {
     <>
       <h1>Films, séries &amp; anime</h1>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
-        Films, action &amp; aventure, séries, animation, anime, documentaires et classiques 18+ — œuvres du domaine public et sous licence libre
-        lues directement depuis Internet Archive. Aucun DRM, aucune source piratée. Une connexion internet stable est requise pour la lecture.
+        Films, séries et animation vérifiés pour leur lecture sans DRM depuis Internet Archive. Les ajouts les plus récents au catalogue OMNIX apparaissent d’abord ; les dates des œuvres restent indiquées séparément.
       </p>
 
       <div ref={wrapRef}>
@@ -137,16 +141,15 @@ export default function Vod() {
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))' }}>
         {shown.slice(0, max).map((it) => (
           <button key={it.id} className="chan" onClick={() => play(it)} disabled={loadingId === it.id} style={{ textAlign: 'left', justifyItems: 'stretch' }}>
-            <span style={{ position: 'relative', display: 'block', width: '100%', aspectRatio: '2 / 3', background: 'var(--field)', borderRadius: 8, overflow: 'hidden' }}>
-              {it.thumbnail
-                ? <img src={it.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span className="ph"><Icon n="play" size={30} /></span>}
-              {it.kind === 'series' && <span style={{ position: 'absolute', top: 6, left: 6, fontSize: 10, fontWeight: 700, background: 'rgba(0,0,0,.7)', color: '#fff', borderRadius: 6, padding: '2px 6px' }}>SÉRIE</span>}
+            <span className="media-art-wrap">
+              <Artwork src={it.thumbnail} title={it.title} kind="film" ratio="2 / 3" />
+              {it.kind === 'series' && <span className="art-badge">SÉRIE</span>}
             </span>
             <b style={{ fontSize: 12.5, lineHeight: 1.25 }}>{it.title}</b>
             <small style={{ fontSize: 11, color: 'var(--mut)' }}>
               {it.category}{it.year ? ` · ${it.year}` : ''}{it.kind === 'short' ? ' · court' : ''}
             </small>
+            {addedDate(it.createdAt) && <small className="catalog-added">Ajout OMNIX · {addedDate(it.createdAt)}</small>}
             <small style={{ fontSize: 10.5, color: 'var(--mut)' }}>{loadingId === it.id ? 'Chargement…' : it.license || 'Domaine public'}</small>
           </button>
         ))}

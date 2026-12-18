@@ -66,7 +66,7 @@ export default function Files() {
           <button className="btn" disabled={busy} onClick={() => inputRef.current?.click()}><Icon n="folder" size={16} /> {busy ? 'Envoi…' : 'Ajouter un fichier'}</button>
           <input ref={inputRef} hidden type="file" onChange={upload} />
         </div>
-        <small className="muted" style={{ display: 'block', marginTop: 6 }}>Taille maximale : 1,5 Mo par fichier (limite du corps de requête serverless Vercel).</small>
+        <small className="muted" style={{ display: 'block', marginTop: 6 }}>Taille maximale : 1,5 Mo par fichier.</small>
       </div>
       {ok && <p className="muted">{ok}</p>}
       {err && <p className="err">{err}</p>}

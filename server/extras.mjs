@@ -23,6 +23,7 @@ function musicView(m) {
     id: m.id, archiveId: m.archiveId, title: m.title, artist: m.artist || null,
     category: m.category || 'Classique', license: m.license || null, description: m.description || null,
     active: m.active !== false, sort: m.sort || 0,
+    createdAt: m.createdAt || null, updatedAt: m.updatedAt || null,
     thumbnail: `https://archive.org/services/img/${encodeURIComponent(m.archiveId)}`,
     cover: `https://archive.org/services/img/${encodeURIComponent(m.archiveId)}`,
   };
@@ -75,12 +76,14 @@ export async function musicRoute(method, path, ctx) {
 
 // --- ACTUALITÉS (flux RSS/Atom publics, agrégés et mis en cache) -----------
 const FEEDS = [
-  { id: 'africanews', nom: 'Africanews', url: 'https://www.africanews.com/feed/rss', langue: 'fr', rubrique: 'Afrique' },
-  { id: 'rfi-afrique', nom: 'RFI Afrique', url: 'https://www.rfi.fr/fr/afrique/rss', langue: 'fr', rubrique: 'Afrique' },
-  { id: 'france24', nom: 'France 24', url: 'https://www.france24.com/fr/rss', langue: 'fr', rubrique: 'International' },
-  { id: 'bbc-afrique', nom: 'BBC Afrique', url: 'https://feeds.bbci.co.uk/afrique/rss.xml', langue: 'fr', rubrique: 'Afrique' },
+  { id: 'africanews', nom: 'Africanews', url: 'https://www.africanews.com/feed/rss', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
+  { id: 'rfi-afrique', nom: 'RFI Afrique', url: 'https://www.rfi.fr/fr/afrique/rss', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
+  { id: 'france24', nom: 'France 24', url: 'https://www.france24.com/fr/rss', langue: 'fr', rubrique: 'International', kind: 'article' },
+  { id: 'bbc-afrique', nom: 'BBC Afrique', url: 'https://feeds.bbci.co.uk/afrique/rss.xml', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
+  { id: 'equinoxe-youtube', nom: 'Équinoxe TV', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCXriNfPc0bkHIp0G9YTwYEw', langue: 'fr', rubrique: 'Cameroun', kind: 'video' },
+  { id: 'canal2-youtube', nom: 'Canal 2 International', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCli7mxfNrS0BBtlo5DwCt8Q', langue: 'fr', rubrique: 'Cameroun', kind: 'video' },
 ];
-const NEWS_TTL_MS = 10 * 60 * 1000;
+const NEWS_TTL_MS = 5 * 60 * 1000;
 /** @type {Map<string, { at: number, items: any[] }>} */
 const newsCache = new Map();
 
@@ -98,9 +101,12 @@ function tag(block, name) {
   const m = block.match(re); return m ? decodeEntities(m[1]) : '';
 }
 function linkOf(block) {
-  const guidLike = block.match(/<link[^>]*href="([^"]+)"/i);
-  if (guidLike) return decodeEntities(guidLike[1]);
-  const t = tag(block, 'link'); return t;
+  const links = [...String(block || '').matchAll(/<link\b([^>]*)\/?\s*>/gi)];
+  const alternate = links.find((m) => /\brel=["']alternate["']/i.test(m[1]));
+  const match = alternate || links.find((m) => /\bhref=["']/i.test(m[1]));
+  const href = match?.[1]?.match(/\bhref=["']([^"']+)["']/i)?.[1];
+  if (href) return decodeEntities(href);
+  return tag(block, 'link');
 }
 function parseFeed(xml, feed) {
   const out = [];
@@ -109,14 +115,18 @@ function parseFeed(xml, feed) {
   const blocks = String(xml || '').split(/<(?:item|entry)[\s>]/i).slice(1);
   for (const b of blocks) {
     if (!b) continue;
-    const title = tag(b, 'title'); const link = linkOf(b);
-    if (!title || !link) continue;
+    const title = tag(b, 'title');
+    const videoId = tag(b, 'yt:videoId');
+    const rawLink = linkOf(b);
+    const link = videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}` : rawLink;
+    if (!title || !link || !/^https:\/\//i.test(link)) continue;
     const imgM = b.match(/<enclosure[^>]+url="([^"]+)"[^>]*type="image/i) || b.match(/<media:content[^>]+url="([^"]+)"/i) || b.match(/<media:thumbnail[^>]+url="([^"]+)"/i);
     out.push({
-      id: `${feed.id}:${tag(b, 'guid') || link}`.slice(0, 300),
-      titre: title, resume: tag(b, 'description') || tag(b, 'summary') || tag(b, 'content:encoded') || tag(b, 'content'),
-      source: feed.nom, rubrique: feed.rubrique, langue: feed.langue, url: link,
-      image: imgM ? decodeEntities(imgM[1]) : null,
+      id: `${feed.id}:${videoId || tag(b, 'guid') || link}`.slice(0, 300), videoId: videoId || null,
+      type: videoId ? 'video' : 'article',
+      titre: title, resume: tag(b, 'description') || tag(b, 'summary') || tag(b, 'content:encoded') || tag(b, 'content') || tag(b, 'media:description'),
+      source: feed.nom, sourceId: feed.id, rubrique: feed.rubrique, langue: feed.langue, url: link,
+      image: imgM ? decodeEntities(imgM[1]) : videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg` : null,
       publie: tag(b, 'pubDate') || tag(b, 'published') || tag(b, 'updated') || tag(b, 'dc:date') || null,
     });
     if (out.length >= 60) break;
@@ -148,12 +158,14 @@ export async function newsRoute(method, path, ctx) {
     const lists = await Promise.all(FEEDS.map((f) => loadNews(f)));
     let items = lists.flat();
     if (q.rubrique) items = items.filter((i) => i.rubrique === q.rubrique);
-    if (q.source) items = items.filter((i) => i.source === q.source || i.id.startsWith(q.source + ':'));
-    if (q.q) { const t = String(q.q).toLowerCase(); items = items.filter((i) => `${i.titre} ${i.resume}`.toLowerCase().includes(t)); }
+    if (q.source) items = items.filter((i) => i.sourceId === q.source || i.source === q.source || i.id.startsWith(q.source + ':'));
+    if (q.media === 'video') items = items.filter((i) => i.type === 'video');
+    if (q.media === 'article') items = items.filter((i) => i.type !== 'video');
+    if (q.q) { const t = String(q.q).toLowerCase(); items = items.filter((i) => `${i.titre} ${i.resume || ''}`.toLowerCase().includes(t)); }
     items.sort((a, b) => new Date(b.publie || 0).getTime() - new Date(a.publie || 0).getTime());
-    return { sources: FEEDS.map((f) => ({ id: f.id, nom: f.nom, rubrique: f.rubrique })), rubriques: [...new Set(FEEDS.map((f) => f.rubrique))], items: items.slice(0, 120) };
+    return { fetchedAt: nowIso(), sources: FEEDS.map((f) => ({ id: f.id, nom: f.nom, rubrique: f.rubrique, kind: f.kind })), rubriques: [...new Set(FEEDS.map((f) => f.rubrique))], items: items.slice(0, 300) };
   }
-  if (sub === '/sources' && method === 'GET') return { sources: FEEDS.map((f) => ({ id: f.id, nom: f.nom, rubrique: f.rubrique })) };
+  if (sub === '/sources' && method === 'GET') return { sources: FEEDS.map((f) => ({ id: f.id, nom: f.nom, rubrique: f.rubrique, kind: f.kind })) };
   throw new ApiError(404, `Actualités : ${method} ${path}`);
 }
 

@@ -3,7 +3,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { BRAND } from '@/lib/brand';
 
 export default function Login() {
   const { login, mfa } = useAuth(); const router = useRouter();
@@ -30,7 +29,6 @@ export default function Login() {
       {err && <p className="err">{err}</p>}
       <button className="btn" disabled={busy}>{busy ? '…' : mfaToken ? 'Valider' : 'Se connecter'}</button>
       {!mfaToken && <p className="muted" style={{ padding: 0 }}><Link href="/forgot">Mot de passe oublié ?</Link> · <Link href="/register">Créer un compte</Link></p>}
-      <p className="foot">{BRAND.tagline}<br />Auteur : {BRAND.author}</p>
     </form>
   );
 }

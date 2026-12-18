@@ -334,6 +334,7 @@ function vodView(v, extra = {}) {
     id: v.id, archiveId: v.archiveId, title: v.title, category: v.category || 'Films',
     kind: v.kind || 'movie', year: v.year || null, license: v.license || null,
     description: v.description || null, active: v.active !== false, sort: v.sort || 0,
+    createdAt: v.createdAt || null, updatedAt: v.updatedAt || null,
     thumbnail: `https://archive.org/services/img/${encodeURIComponent(v.archiveId)}`,
     ageGated: /18\+\s*$/.test(String(v.category || '')),
     ...extra,

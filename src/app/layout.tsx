@@ -11,7 +11,6 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: BRAND.short, statusBarStyle: 'default' },
   icons: { icon: '/icon-192', apple: '/apple-touch-icon' },
-  authors: [{ name: BRAND.author }], creator: BRAND.author, publisher: BRAND.name,
 };
 export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#ffffff' }, { media: '(prefers-color-scheme: dark)', color: '#1c1830' }], width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 

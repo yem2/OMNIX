@@ -5,7 +5,6 @@ import Icon from '@/components/Icons';
 import { api, ago, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
-import { BRAND } from '@/lib/brand';
 import { DEFAULT_PLANS, type OmnixPlan } from '@/lib/plans';
 
 type Stats = { users: number; conversations: number; messages: number; broadcasts: number; channels?: number };
@@ -623,7 +622,6 @@ export default function Admin() {
 
         {tab === 'terminal' && <CmdTerminal onChanged={load} />}
 
-        <p className="foot">Console de supervision {BRAND.short} — backend natif Vercel (Postgres / Neon).</p>
       </div>
     </div>
   );

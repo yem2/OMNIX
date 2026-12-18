@@ -1,6 +1,5 @@
 export const BRAND = {
-  name: 'OMNIX – The Digital Universe (Jores)',
+  name: 'OMNIX',
   short: 'OMNIX',
-  tagline: 'The Digital Universe',
-  author: 'YEMTE NOUBISSIE JORES',
+  tagline: 'Votre univers numérique',
 };
