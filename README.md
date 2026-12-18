@@ -14,6 +14,19 @@ npm run dev
 Variables : `API_ORIGIN`, `NEXT_PUBLIC_MEDIA_ORIGIN`, `STREAM_SECRET` (chaîne aléatoire, `openssl rand -hex 32`).
 Déploiement : pousser sur GitHub, importer le dépôt dans Vercel, renseigner ces variables.
 
+## Installation Docker et écrans adaptatifs
+
+Docker sert à construire et exécuter OMNIX sur un serveur ou un ordinateur équipé de Docker ; il ne s’installe pas automatiquement sur les téléphones/tablettes des visiteurs. Les visiteurs utilisent l’application web responsive/PWA dans leur navigateur, quel que soit le format d’écran. Pour lancer le conteneur :
+
+```bash
+cp .env.example .env
+# Renseigner au minimum les paramètres de production nécessaires dans .env
+# (ADMIN_USER_IDS, DATABASE_URL, STREAM_SECRET, API_ORIGIN selon votre configuration).
+docker compose up --build -d
+```
+
+L’interface écoute sur `http://localhost:3000` par défaut. Définir `OMNIX_PORT` pour choisir un autre port. `docker compose logs -f omnix` affiche les journaux et `docker compose down` arrête le service. Les secrets ne doivent pas être ajoutés à l’image ni commités. Pour une installation publique, exposer le service via HTTPS avec un reverse proxy et fournir une base PostgreSQL persistante ; sans `DATABASE_URL`, le mode mémoire n’est pas persistant.
+
 ## TV en direct
 
 Les chaînes sont désormais servies **nativement par OMNIX** (`/omnix/tv/*`, stockage Postgres via `DATABASE_URL` ou mémoire en démo) et se gèrent depuis `/admin` (section « Chaînes TV en direct ») : ajout unitaire (nom, groupe, logo, URL du flux) ou import d'une playlist M3U/M3U8 (texte ou fichier, doublons ignorés), activation/désactivation, suppression. Endpoints : `GET /omnix/tv/live/channels?group=…` → `{ items: [{ id, name, group, logo, playUrl }] }`, `POST /omnix/tv/live/resolve { playUrl, quality }` → `{ url, quality, id, name }` ; côté admin : `GET|POST|DELETE /omnix/admin/channels`, `POST /omnix/admin/channels/bulk`, `PATCH|DELETE /omnix/admin/channels/:id`.
