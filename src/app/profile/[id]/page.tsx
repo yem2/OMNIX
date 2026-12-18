@@ -1,49 +1,26 @@
-'use client';
-import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import Avatar from '@/components/Avatar';
-import Icon from '@/components/Icons';
-import PostCard from '@/components/PostCard';
-import { api, fullName, list, media } from '@/lib/api';
-import { useAuth, useRequireAuth } from '@/lib/auth';
-import { useCalls } from '@/lib/calls';
-import { E } from '@/lib/endpoints';
-import type { Post, User } from '@/lib/types';
+import type { Metadata } from 'next';
+import ProfileClient from './ProfileClient';
+import { getPublicProfile } from '@/lib/public-profile';
 
-export default function Profile() {
-  const { id } = useParams<{ id: string }>(); const { user } = useRequireAuth(); const { logout } = useAuth(); const router = useRouter();
-  const calls = useCalls();
-  const uid = id === 'me' ? user?.id : id; const mine = !!user && uid === user.id;
-  const [u, setU] = useState<User | null>(null); const [posts, setPosts] = useState<Post[]>([]); const [fol, setFol] = useState(false); const [err, setErr] = useState('');
-  useEffect(() => {
-    if (!uid) return;
-    api<User>(E.user(uid)).then((x) => { setU(x); setFol(!!(x.followedByMe ?? x.isFollowing)); }).catch((e) => setErr(e.message));
-    api<any>(E.userPosts(uid)).then((r) => setPosts(list<Post>(r))).catch(() => {});
-  }, [uid]);
-  const toggle = async () => { const n = !fol; setFol(n); try { await api(E.follow(uid!), { method: n ? 'POST' : 'DELETE' }); } catch { setFol(!n); } };
-  const startConv = async (uid: string) => {
-    try { const r: any = await api(E.conversations, { method: 'POST', body: { memberIds: [uid], members: [{ id: u?.id, firstName: u?.firstName, lastName: u?.lastName, username: u?.username, avatarUrl: u?.avatarUrl }] } }); const cid = r?.id ?? r?.conversation?.id ?? r?.data?.id; if (cid) router.push(`/messages/${cid}`); } catch (e: any) { setErr(e.message); }
-  };;
-  if (err) return <p className="err muted">{err}</p>;
-  if (!u) return <p className="muted">Chargement…</p>;
-  return (
-    <>
-      <div className="cover" style={u.coverUrl ? { backgroundImage: `url(${media(u.coverUrl)})` } : undefined} />
-      <div className="pf">
-        <Avatar user={u} size={84} />
-        <h1 style={{ margin: 0 }}>{fullName(u)}{u.verified ? ' ✔' : ''}</h1>
-        {u.bio && <p>{u.bio}</p>}
-        <small className="row" style={{ gap: 16 }}><span><b>{u.followersCount ?? 0}</b> abonnés</span><span><b>{u.followingCount ?? 0}</b> abonnements</span></small>
-        {mine ? <div className="row"><Link className="btn ghost" href="/settings">⚙️ Paramètres</Link><button className="btn ghost" onClick={async () => { await logout(); router.replace('/login'); }}>Se déconnecter</button></div>
-          : <div className="row" style={{ gap: 8 }}>
-            <button className={fol ? 'btn ghost' : 'btn'} onClick={toggle}>{fol ? 'Abonné' : 'Suivre'}</button>
-            <button className="btn ghost" onClick={() => startConv(uid!)}><Icon n="chat" size={18} /> Message</button>
-            <button className="btn ghost" onClick={() => calls.startCall(uid!, fullName(u), 'audio')} disabled={!calls.supported} title="Appel audio"><Icon n="phone" size={18} /></button>
-            <button className="btn ghost" onClick={() => calls.startCall(uid!, fullName(u), 'video')} disabled={!calls.supported} title="Appel vidéo"><Icon n="video" size={18} /></button>
-          </div>}
-      </div>
-      {posts.map((p) => <PostCard key={p.id} post={p} />)}
-    </>
-  );
+const personName = (profile: Awaited<ReturnType<typeof getPublicProfile>>) => [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || (profile?.username ? `@${profile.username}` : 'Profil OMNIX');
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const profile = await getPublicProfile(id);
+  const title = `${personName(profile)} — OMNIX`;
+  const description = profile?.bio || `Découvrez le profil public de ${personName(profile)} sur OMNIX.`;
+  return {
+    title,
+    description,
+    robots: id === 'me' || !profile ? { index: false, follow: false } : { index: true, follow: true },
+    alternates: id === 'me' ? undefined : { canonical: `/profile/${encodeURIComponent(id)}` },
+    openGraph: { type: 'profile', title, description, url: `/profile/${encodeURIComponent(id)}`, siteName: 'OMNIX', images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: title }] },
+    twitter: { card: 'summary_large_image', title, description, images: ['/opengraph-image'] },
+  };
+}
+
+export default async function ProfilePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const profile = await getPublicProfile(id);
+  return <ProfileClient initialProfile={profile} />;
 }

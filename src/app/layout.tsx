@@ -5,9 +5,14 @@ import './ui.css';
 import Providers from '@/components/Providers';
 import Shell from '@/components/Shell';
 import { BRAND } from '@/lib/brand';
+import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
-  title: BRAND.name, description: `${BRAND.name} — réseau social, reels, messages et TV en direct`,
+  metadataBase: SITE_URL,
+  title: { default: `${BRAND.name} — votre univers numérique`, template: `%s | ${BRAND.name}` },
+  description: `${BRAND.name} — réseau social, actualités, reels, messages et divertissement.`,
+  openGraph: { type: 'website', siteName: BRAND.name, title: `${BRAND.name} — votre univers numérique`, description: 'Actualités, vidéos et communautés du Cameroun et du monde.', images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'OMNIX — votre univers numérique' }] },
+  twitter: { card: 'summary_large_image', title: `${BRAND.name} — votre univers numérique`, description: 'Actualités, vidéos et communautés du Cameroun et du monde.', images: ['/opengraph-image'] },
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: BRAND.short, statusBarStyle: 'default' },
   icons: { icon: '/icon-192', apple: '/apple-touch-icon' },
