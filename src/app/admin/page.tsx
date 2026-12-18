@@ -312,28 +312,39 @@ export default function Admin() {
               ))}
             </section>
 
-            <section className="card" style={{padding:18,marginTop:16}}>
-              <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-                <div><h2 style={{margin:'0 0 4px',fontSize:16}}>Santé & supervision des comptes et contenus</h2><p className="muted" style={{margin:0,fontSize:12}}>Les chaînes sont sondées depuis le serveur. Les chiffres VOD décrivent le catalogue : ils ne garantissent pas la disponibilité de chaque média tiers.</p></div>
-                <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}>{checking?'Scan TV en cours…':'Scanner toutes les chaînes TV'}</button>
+            <section className="card supervision-panel">
+              <div className="supervision-heading">
+                <div><span className="plans-eyebrow">CENTRE DE CONTRÔLE</span><h2>Santé de la plateforme</h2><p className="muted">État des flux TV, accès clients et catalogue. Sélectionnez un compte pour ouvrir ses outils de maintenance.</p></div>
+                <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}><Icon n="refresh" size={16}/>{checking?'Analyse en cours…':'Analyser toutes les chaînes'}</button>
               </div>
               {chErr && <p className="err" role="alert">{chErr}</p>}
-              <div className="acgrid" style={{marginTop:12}}>
-                {[
-                  ['TV · fonctionne',chs.filter(c=>hStatus(c)==='working').length],['TV · en erreur',chs.filter(c=>hStatus(c)==='broken').length],['TV · à vérifier',chs.filter(c=>hStatus(c)==='unknown').length],
-                  ['Comptes suspendus',users.filter(u=>u.suspended).length],['Appareils actifs signalés',users.reduce((n,u)=>n+(u.activeDevices||0),0)],
-                  ['VOD active',vods.filter(v=>v.active!==false).length],['Films',vods.filter(v=>v.kind==='movie').length],['Séries',vods.filter(v=>v.kind==='series').length],['Anime',vods.filter(v=>/anime/i.test(`${v.category} ${v.kind} ${v.title}`)).length],
-                ].map(([label,value])=><div className="kpi" key={String(label)}><span className="muted">{label}</span><b style={{display:'block',fontSize:24,marginTop:6}}>{value}</b></div>)}
+              <div className="supervision-stats">
+                <div><span>Chaînes disponibles</span><b>{chs.filter(c=>hStatus(c)==='working').length}<small> / {chs.length}</small></b></div>
+                <div><span>Chaînes en erreur</span><b className="is-danger">{chs.filter(c=>hStatus(c)==='broken').length}</b></div>
+                <div><span>Comptes clients</span><b>{users.length}</b></div>
+                <div><span>Comptes suspendus</span><b className={users.some(u=>u.suspended)?'is-danger':''}>{users.filter(u=>u.suspended).length}</b></div>
+                <div><span>Appareils actifs signalés</span><b>{users.reduce((n,u)=>n+(u.activeDevices||0),0)}</b></div>
               </div>
-              <div style={{display:'grid',gap:5,marginTop:12,maxHeight:300,overflowY:'auto'}}>
-                {chs.map(c=><div key={c.id} style={{display:'grid',gridTemplateColumns:'minmax(100px,1fr) auto minmax(100px,1fr)',gap:8,padding:'6px 0',borderTop:'1px solid var(--line)',fontSize:12}}><b>{c.name}</b><HealthBadge s={hStatus(c)}/><span className="muted">{c.checkedAt?`Testée ${new Date(c.checkedAt).toLocaleString()}`:'Pas encore testée'}{c.lastError?` · ${c.lastError}`:''}</span></div>)}
-                {!chs.length && <p className="muted">Aucune chaîne disponible dans les données admin.</p>}
+              <div className="supervision-columns">
+                <section className="supervision-list-card">
+                  <header><div><h3>Chaînes TV</h3><p className="muted">Sonde serveur · {chs.length} au total</p></div><span className="pill">{chs.filter(c=>hStatus(c)==='unknown').length} à vérifier</span></header>
+                  <div className="supervision-list">
+                    {chs.map(c=><div className="supervision-row" key={c.id}><div className="supervision-row-main"><b>{c.name}</b><small className="muted">{c.group || 'Autres'}{c.checkedAt ? ` · ${new Date(c.checkedAt).toLocaleString('fr-FR')}` : ' · Jamais testée'}</small></div><HealthBadge s={hStatus(c)}/>{hStatus(c)==='broken'&&<button className="btn ghost" onClick={()=>checkTvOne(c.id)}>Retester</button>}</div>)}
+                    {!chs.length&&<p className="muted">Aucune chaîne disponible.</p>}
+                  </div>
+                </section>
+                <section className="supervision-list-card">
+                  <header><div><h3>Comptes utilisateurs</h3><p className="muted">Accès et appareils · {users.length} comptes</p></div><button className="btn ghost" onClick={()=>setTab('clients')}>Gérer tous</button></header>
+                  <div className="supervision-list">
+                    {users.map(u=><button key={u.id} className="supervision-user-row" onClick={()=>{setTab('clients');void openUserDetail(u.id)}}><span className="supervision-avatar">{initialsOf(nameOf(u))}</span><span className="supervision-row-main"><b>{nameOf(u)}</b><small className="muted">{shortId(u.id)} · {u.activeDevices||0} appareil(s) actif(s)</small></span><span className={`payment-status ${u.suspended?'status-failed':'status-accepted'}`}>{u.suspended?'Suspendu':'Actif'}</span><Icon n="chevron" size={16}/></button>)}
+                    {!users.length&&<p className="muted">Aucun compte recensé.</p>}
+                  </div>
+                </section>
               </div>
-              <h3 style={{fontSize:14,margin:'18px 0 6px'}}>État des comptes utilisateurs</h3>
-              <div style={{display:'grid',gap:4,maxHeight:220,overflowY:'auto'}}>{users.map(u=><button key={u.id} className="btn ghost" onClick={()=>{setTab('clients');void openUserDetail(u.id)}} style={{display:'flex',justifyContent:'space-between',gap:8,textAlign:'left',fontSize:12}}><span>{nameOf(u)} · {shortId(u.id)}</span><span>{u.suspended?'Suspendu':'Accès non suspendu'} · {u.activeDevices||0} appareil(s) actif(s)</span></button>)}{!users.length&&<p className="muted">Aucun compte recensé.</p>}</div>
-              <h3 style={{fontSize:14,margin:'18px 0 6px'}}>Catalogue vidéo — état de publication, pas une sonde de lecture</h3>
-              <div style={{display:'grid',gap:4,maxHeight:180,overflowY:'auto'}}>{vods.map(v=><div key={v.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderTop:'1px solid var(--line)',fontSize:12}}><span>{v.title} · {v.category} · {v.kind}</span><span>{v.active===false?'Désactivé':'Publié'}</span></div>)}{!vods.length&&<p className="muted">Aucun titre dans le catalogue.</p>}</div>
-              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}><button className="btn ghost" onClick={()=>setTab('clients')}>Examiner les comptes ({users.length})</button><button className="btn ghost" onClick={()=>setTab('vod')}>Ouvrir le catalogue films / séries / anime ({vods.length})</button></div>
+              <section className="supervision-catalog">
+                <div><h3>Catalogue média</h3><p className="muted">État de publication — ne sonde pas la lecture des sources tierces.</p></div>
+                <div className="supervision-catalog-stats">{[['Publiés',vods.filter(v=>v.active!==false).length],['Désactivés',vods.filter(v=>v.active===false).length],['Films',vods.filter(v=>v.kind==='movie').length],['Séries',vods.filter(v=>v.kind==='series').length],['Anime',vods.filter(v=>/anime/i.test(`${v.category} ${v.kind} ${v.title}`)).length]].map(([label,value])=><div key={String(label)}><span>{label}</span><b>{value}</b></div>)}</div>
+              </section>
             </section>
 
             <div className="ac2">
