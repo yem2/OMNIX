@@ -206,10 +206,9 @@ export default function Admin() {
   }, [users, q]);
   const top = useMemo(() => [...users].sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
   const maxConv = Math.max(1, ...top.map((u) => u.conversations ?? 0));
+  const brokenUnavailable = useMemo(() => chs.filter((c) => hStatus(c) === 'broken'), [chs]);
   if (adminAllowed === false) return <section className="card admin-denied"><Icon n="shield" size={28} /><h1>Administration réservée</h1><p>Ce compte n’a pas les droits nécessaires pour accéder à la console.</p><Link className="btn ghost" href="/">Retour à l’accueil</Link></section>;
   if (adminAllowed !== true) return <p className="muted">Vérification de l’accès administrateur…</p>;
-
-  const brokenUnavailable = useMemo(() => chs.filter((c) => hStatus(c) === 'broken'), [chs]);
   if (err && !stats) return <p className="err muted">{err}</p>;
   if (!stats) return <p className="muted">Chargement…</p>;
 
