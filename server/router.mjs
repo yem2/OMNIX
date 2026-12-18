@@ -15,6 +15,7 @@ import { listArchiveAudio, AudioError } from './archive-audio.mjs';
 import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRoute } from './extras.mjs';
 import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 import { runAgent, agentCapabilities, runPublicAgent } from './agent.mjs';
+import { omnixPlusRoute } from './omnix-plus.mjs';
 
 /** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
 function ephSecondsOf(conversation) {
@@ -225,6 +226,7 @@ async function tvRoute(method, path, ctx) {
     const ch = await store.findChannelByUrl(playUrl);
     if (!ch) throw new ApiError(404, 'Chaîne introuvable');
     if (ch.active === false) throw new ApiError(403, 'Chaîne désactivée');
+    await store.logMediaActivity(ctx.uid, 'tv', ch.id, ch.name);
     // Lecture directe côté client (url) + repli relayé signé HMAC (/stream?u&e&s) si STREAM_SECRET est configuré.
     const relay = signedStreamPath(ch.playUrl);
     return { url: ch.playUrl, quality: b.quality || 'auto', id: ch.id, name: ch.name, ...(relay ? { relay } : {}) };
@@ -394,10 +396,12 @@ async function vodRoute(method, path, ctx) {
         const list = r.episodes;
         const chosen = r.chosen || (list.length ? { index: 1, name: list[0].name, url: list[0].url } : null);
         if (!chosen) throw new ApiError(404, 'Aucun fichier lisible pour cette œuvre');
+        await store.logMediaActivity(ctx.uid, 'vod', item.id, `${item.title} — ${chosen.name}`);
         return { id: item.id, title: item.title, url: chosen.url, name: chosen.name, episode: chosen.index, episodes: list, kind: item.kind };
       }
       const best = await resolveArchiveBest(item.archiveId);
       if (!best) throw new ApiError(404, 'Aucun fichier lisible pour cette œuvre');
+      await store.logMediaActivity(ctx.uid, 'vod', item.id, item.title);
       return { id: item.id, title: item.title, url: best.url, name: best.name, format: best.format, size: best.size, duration: best.duration, kind: item.kind };
     } catch (e) {
       if (e instanceof VodError) throw new ApiError(e.status, e.message);
@@ -563,7 +567,32 @@ async function adminRoute(method, path, ctx) {
   }
 
   if (sub === '/stats' && method === 'GET') return await store.stats();
-  if (sub === '/users' && method === 'GET') return await store.listUsers();
+  if (sub === '/payments' && method === 'GET') return await store.listPlusPayments();
+  if (sub === '/users' && method === 'GET') {
+    await store.docPut('admin_audit', `users-list-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, { actorId:ctx.uid, action:'list_users', at:new Date().toISOString() });
+    return await store.listUsers();
+  }
+  const userDetail = sub.match(/^\/users\/([^/]+)$/);
+  if (userDetail && method === 'GET') {
+    await store.docPut('admin_audit', `user-detail-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, { actorId:ctx.uid, targetId:userDetail[1], action:'view_user_diagnostic', at:new Date().toISOString() });
+    const result = await store.getAdminUserDetail(userDetail[1]);
+    if (!result) throw new ApiError(404, 'Compte utilisateur OMNIX introuvable');
+    return result;
+  }
+  const userControl = sub.match(/^\/users\/([^/]+)\/control$/);
+  if (userControl && method === 'PUT') {
+    const targetId = userControl[1];
+    if (ADMIN_IDS.includes(targetId)) throw new ApiError(400, 'Un compte super-administrateur ne peut pas être suspendu depuis cette console');
+    const b = await json(ctx);
+    const suspended = !!b.suspended;
+    const reason = String(b.reason || '').trim().slice(0, 500);
+    let until = null;
+    if (suspended && b.until) { const t=Date.parse(b.until); if (!Number.isFinite(t) || t <= Date.now()) throw new ApiError(400, 'Date de fin de suspension invalide'); until = new Date(t).toISOString(); }
+    if (suspended && !reason) throw new ApiError(400, 'Un motif est requis pour suspendre un compte');
+    const control = await store.setAccountControl(targetId, { suspended, reason, until }, ctx.uid);
+    await store.docPut('admin_user_audit', `${Date.now()}-${Math.random().toString(36).slice(2,8)}`, { targetId, suspended, reason: control.reason, until, actorId: ctx.uid, at: new Date().toISOString() });
+    return control;
+  }
   if (sub === '/broadcasts') {
     if (method === 'GET') return await store.listBroadcasts();
     if (method === 'POST') { const b = await json(ctx); const id = await store.createBroadcast({ title: b.title, body: b.body, authorId: ctx.uid }); return { id }; }
@@ -815,6 +844,19 @@ async function supportRoute(method, path, ctx) {
   throw new ApiError(404, `Support : ${method} ${path}`);
 }
 
+async function accountRoute(method, path, ctx) {
+  requireUid(ctx);
+  if (path.endsWith('/device-heartbeat') && method === 'POST') {
+    const id = String(ctx.deviceId || '');
+    if (!/^[a-f0-9-]{30,40}$/i.test(id)) throw new ApiError(400, 'Identifiant d’appareil invalide');
+    const store = await getStore();
+    if (ctx.name || ctx.avatar || ctx.username || ctx.firstName) await store.upsertUser({ id: ctx.uid, username: ctx.username, firstName: ctx.firstName ?? ctx.name, lastName: ctx.lastName, avatarUrl: ctx.avatar });
+    await store.touchDevice(ctx.uid, id, ctx.deviceName);
+    return { ok: true, seenAt: new Date().toISOString() };
+  }
+  throw new ApiError(404, `Compte : ${method} ${path}`);
+}
+
 export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
   // Diagnostic public : le service d'identité (API d'origine) est-il joignable depuis ce
@@ -867,6 +909,16 @@ export async function routeApi(method, path, ctx) {
     const cfg = await (await getStore()).docGet('site_config', 'plans');
     return { items: Array.isArray(cfg?.items) ? cfg.items : [] };
   }
+  const adminIds = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const isSuperAdmin = !!ctx.uid && adminIds.includes(ctx.uid);
+  if (ctx.uid && !isSuperAdmin && (path.startsWith('/omnix/') || path.startsWith('/api/'))) {
+    const control = await (await getStore()).getAccountControl(ctx.uid);
+    if (control?.suspended && (!control.until || new Date(control.until).getTime() > Date.now())) {
+      throw new ApiError(403, control.reason ? `Accès OMNIX suspendu : ${control.reason}` : 'Accès OMNIX suspendu temporairement');
+    }
+  }
+  if (path.startsWith('/api/account') || path.startsWith('/omnix/account')) return await accountRoute(method, path, ctx);
+  if (path.startsWith('/api/plus') || path.startsWith('/omnix/plus')) return await omnixPlusRoute(method, path, ctx);
   if (path.startsWith('/api/support') || path.startsWith('/omnix/support')) return await supportRoute(method, path, ctx);
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);

@@ -62,6 +62,7 @@ export async function musicRoute(method, path, ctx) {
         if (Number.isFinite(n) && n >= 1 && n <= tracks.length) chosen = tracks[n - 1];
         else chosen = tracks.find((t) => t.name === String(b.track) || t.title === String(b.track)) || chosen;
       }
+      await store.logMediaActivity(uid, 'music', m.id, `${m.title} — ${chosen.title}`);
       return { item: musicView(m), url: chosen.url, name: chosen.name, title: chosen.title, track: chosen.index, duration: chosen.duration, tracks };
     } catch (e) { if (e instanceof AudioError) throw new ApiError(e.status, e.message); throw e; }
   }

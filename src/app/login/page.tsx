@@ -29,6 +29,7 @@ export default function Login() {
       {err && <p className="err">{err}</p>}
       <button className="btn" disabled={busy}>{busy ? '…' : mfaToken ? 'Valider' : 'Se connecter'}</button>
       {!mfaToken && <p className="muted" style={{ padding: 0 }}><Link href="/forgot">Mot de passe oublié ?</Link> · <Link href="/register">Créer un compte</Link></p>}
+      {!mfaToken && <Link href="/admin/login" className="admin-login-link">Connexion super-administrateur</Link>}
     </form>
   );
 }

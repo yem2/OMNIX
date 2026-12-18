@@ -24,7 +24,7 @@ const PILLS = [
 ];
 const refresh = () => window.dispatchEvent(new Event('omnix:refresh'));
 const MENU = ['/more', '/settings', '/notifications', '/profile', '/create'];
-const AUTH = ['/login', '/register', '/forgot'];
+const AUTH = ['/login', '/register', '/forgot', '/admin/login'];
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const p = usePathname(); const router = useRouter(); const { user, logout } = useAuth();
@@ -42,6 +42,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     run(); const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 60000);
     return () => { off = true; clearInterval(t); };
   }, [user, p]);
+  useEffect(() => {
+    if (!user || p === '/login' || p === '/admin/login') return;
+    const heartbeat = () => { if (document.visibilityState === 'visible') api(E.accountDeviceHeartbeat).catch(() => {}); };
+    heartbeat(); const timer = setInterval(heartbeat, 60_000);
+    return () => clearInterval(timer);
+  }, [user?.id, p]);
   useEffect(() => {
     if (!menu) return;
     const f = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setMenu(false); };

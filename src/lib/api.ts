@@ -3,7 +3,7 @@ import { getLocale } from './i18n';
 const BASE = '/api/';
 // Les endpoints OMNIX (messagerie + super-admin) sont servis en natif par Next sous
 // /omnix/* — ils ne doivent jamais être proxysés vers unie.space via /api/*.
-const OMNIX_PREFIXES = ['messages/', 'admin/', 'support/', 'plans', 'tv/', 'vod/', 'music/', 'news/', 'market/', 'communities/', 'files/', 'calls/', 'ai/'];
+const OMNIX_PREFIXES = ['messages/', 'admin/', 'support/', 'account/', 'plus/',  'plans', 'tv/', 'vod/', 'music/', 'news/', 'market/', 'communities/', 'files/', 'calls/', 'ai/'];
 function baseFor(path: string) {
   return OMNIX_PREFIXES.some((p) => path.startsWith(p)) ? '/omnix/' : BASE;
 }
@@ -46,6 +46,21 @@ export function setCurrentUser(u?: { id?: string; firstName?: string; lastName?:
 try { const s = localStorage.getItem('omnix.uid'); if (s) CURRENT_UID = s; } catch {}
 
 let refreshing: Promise<boolean> | null = null;
+function deviceHeaders(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  let id = '';
+  try {
+    id = localStorage.getItem('omnix.device.id') || '';
+    if (!/^[a-f0-9-]{30,40}$/i.test(id)) {
+      id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+      localStorage.setItem('omnix.device.id', id);
+    }
+  } catch { return {}; }
+  const ua = navigator.userAgent || '';
+  const platform = /android|iphone|ipad|mobile/i.test(ua) ? 'Mobile' : 'Ordinateur';
+  const browser = /Firefox\//.test(ua) ? 'Firefox' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur';
+  return { 'X-Omnix-Device-Id': id, 'X-Omnix-Device-Name': `${platform} · ${browser}` };
+}
 async function doRefresh(): Promise<boolean> {
   const r = session.refresh(); if (!r) return false;
   try {
@@ -59,7 +74,7 @@ type Opts = { method?: string; body?: unknown; query?: Record<string, string | n
 export async function api<T = any>(path: string, opts: Opts = {}, retry = true): Promise<T> {
   const q = Object.entries(opts.query ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]);
   const qs = q.length ? '?' + new URLSearchParams(q as string[][]) : '';
-  const headers: Record<string, string> = { 'X-Request-Lang': getLocale() };
+  const headers: Record<string, string> = { ...deviceHeaders(), 'X-Request-Lang': getLocale() };
   const t = session.access(); if (t) headers.Authorization = 'Bearer ' + t;
   if (CURRENT_UID) headers['X-User-Id'] = CURRENT_UID;
   if (CURRENT_NAME) headers['X-User-Name'] = CURRENT_NAME;

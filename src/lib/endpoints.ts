@@ -1,7 +1,7 @@
 // Chemins et verbes HTTP extraits des annotations Retrofit de l'APK (vérifiés), sauf mention « ? ».
 export const E = {
   login: 'auth/login', mfa: 'auth/totp/challenge', logout: 'auth/logout', register: 'auth/register',
-  me: 'users/me',
+  me: 'users/me', accountDeviceHeartbeat: 'account/device-heartbeat',
   feed: 'feed',                                         // GET ?limit&cursor&scope&seed
   createPost: 'posts',                                  // POST multipart (champs ? voir README)
   postLike: (id: string) => `posts/${id}/likes`,        // POST / DELETE
@@ -61,8 +61,11 @@ export const E = {
   supportOpen: 'support/thread/open', supportMessages: 'support/thread/messages', supportAttachment: 'support/thread/attachment',
   notifRead: (id: string) => `notifications/${id}/read`,
   // --- Super Admin OMNIX (backend auto-hébergé server/api.mjs) ---
+  plusStatus: 'plus/status', plusCheckout: 'plus/checkout', plusPortal: 'plus/portal', plusInvoices: 'plus/invoices',
   adminAccess: 'admin/access', adminPlans: 'admin/plans', publicPlans: 'plans',
-  adminStats: 'admin/stats', adminUsers: 'admin/users', adminActivity: 'admin/activity', adminMetrics: 'admin/metrics',
+  adminStats: 'admin/stats', adminUsers: 'admin/users', adminUser: (id: string) => `admin/users/${encodeURIComponent(id)}`,
+  adminUserControl: (id: string) => `admin/users/${encodeURIComponent(id)}/control`, adminPayments: 'admin/payments',
+  adminActivity: 'admin/activity', adminMetrics: 'admin/metrics',
   adminChannels: 'admin/channels', adminChannelsBulk: 'admin/channels/bulk',
   adminChannel: (id: string) => `admin/channels/${id}`,
   adminChannelRequests: 'admin/channel-requests',

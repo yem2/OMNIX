@@ -57,6 +57,7 @@ export class MemoryStore {
     this.vod = new Map();
     this.music = new Map();
     this.docs = new Map();
+    this.devices = new Map(); this.accountControls = new Map(); this.mediaActivity = [];
     this.settings = { maintenance: false, signupOpen: true, broadcastBanner: true };
   }
   upsertUser(u) {
@@ -202,7 +203,31 @@ export class MemoryStore {
     return [...this.users.values()].map((u) => ({
       id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, avatarUrl: u.avatar_url,
       conversations: [...this.convs.values()].filter((c) => c.participants.has(u.id)).length,
+      activeDevices: [...this.devices.values()].filter((d) => d.userId === u.id && Date.now() - Date.parse(d.lastSeen) < 10 * 60_000).length,
+      suspended: !!this.accountControls.get(u.id)?.suspended,
     }));
+  }
+  async touchDevice(uid, deviceId, name) {
+    this.upsertUser({ id: uid });
+    const key = `${uid}:${deviceId}`; const prev = this.devices.get(key) || {};
+    this.devices.set(key, { userId: uid, deviceId, name: String(name || 'Web').slice(0, 80), firstSeen: prev.firstSeen || new Date().toISOString(), lastSeen: new Date().toISOString() });
+  }
+  async logMediaActivity(uid, kind, itemId, title) {
+    const entry = { userId: uid, kind, itemId: String(itemId || '').slice(0,160), title: String(title || '').slice(0,240), requestedAt: new Date().toISOString() };
+    this.mediaActivity.unshift(entry); this.mediaActivity = this.mediaActivity.slice(0,5000); return entry;
+  }
+  async getAccountControl(uid) { return this.accountControls.get(uid) || { suspended: false, reason: null, until: null }; }
+  async setAccountControl(uid, control, adminId) {
+    const c = { userId: uid, suspended: !!control.suspended, reason: control.suspended ? String(control.reason || '').slice(0,500) : null, until: control.suspended && control.until ? new Date(control.until).toISOString() : null, updatedBy: adminId, updatedAt: new Date().toISOString() };
+    this.accountControls.set(uid, c); return c;
+  }
+  async listPlusPayments() { return { totals: { accepted:0, failed:0, refunded:0, disputed:0, grossMinor:0, currency:null }, items: [] }; }
+  async getAdminUserDetail(uid) {
+    const devices = [...this.devices.values()].filter((d) => d.userId === uid).sort((a,b) => b.lastSeen.localeCompare(a.lastSeen));
+    const media = this.mediaActivity.filter((a) => a.userId === uid).slice(0,100);
+    const requests = [...this.channelRequests.values()].filter((r) => r.requesterId === uid);
+    const channels = [...this.channels.values()].filter((c) => c.ownerId === uid).map((c) => ({ id:c.id,name:c.name,group:c.group }));
+    return { user: this.userView(uid), devices, activeDevices: devices.filter((d) => Date.now() - Date.parse(d.lastSeen) < 10 * 60_000).length, mediaActivity: media, library: { personalChannels: channels, channelRequests: requests.length }, subscription: null, control: await this.getAccountControl(uid), usage: { conversations: [...this.convs.values()].filter((c) => c.participants.has(uid)).length } };
   }
   // --- Chaînes TV (backend OMNIX) ------------------------------------------
   listChannels({ group, includeInactive = false, ownerId = null } = {}) {
@@ -646,7 +671,52 @@ class PgStore {
       CREATE TABLE IF NOT EXISTS music_items (id TEXT PRIMARY KEY, archive_id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, artist TEXT, category TEXT DEFAULT 'Classique', license TEXT, description TEXT, active BOOLEAN DEFAULT true, sort INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
       CREATE INDEX IF NOT EXISTS music_items_cat_idx ON music_items(category);
       CREATE TABLE IF NOT EXISTS omnix_docs (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(collection, id));
+      CREATE TABLE IF NOT EXISTS omnix_plus_subscriptions (
+        user_id TEXT PRIMARY KEY, plan_id TEXT NOT NULL CHECK (plan_id IN ('monthly','annual','lifetime')),
+        status TEXT NOT NULL CHECK (status IN ('pending','active','past_due','canceled','unpaid','expired')),
+        started_at TIMESTAMPTZ, current_period_end TIMESTAMPTZ, cancel_at_period_end BOOLEAN DEFAULT false,
+        stripe_customer_id TEXT UNIQUE, stripe_subscription_id TEXT UNIQUE, stripe_checkout_session_id TEXT UNIQUE, lifetime BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS omnix_plus_events (event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, processed_at TIMESTAMPTZ DEFAULT now());
+      CREATE TABLE IF NOT EXISTS omnix_plus_consents (
+        id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, plan_id TEXT NOT NULL,
+        accepted_at TIMESTAMPTZ DEFAULT now(), terms_version TEXT NOT NULL, terms_url TEXT NOT NULL, refund_policy_url TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS omnix_plus_consents_user_idx ON omnix_plus_consents(user_id, accepted_at DESC);
+      CREATE TABLE IF NOT EXISTS omnix_plus_refunds (
+        charge_id TEXT PRIMARY KEY, payment_intent_id TEXT, user_id TEXT, amount_refunded BIGINT NOT NULL DEFAULT 0,
+        fully_refunded BOOLEAN NOT NULL DEFAULT false, event_id TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS omnix_plus_disputes (
+        dispute_id TEXT PRIMARY KEY, payment_intent_id TEXT, user_id TEXT, status TEXT NOT NULL,
+        amount_minor BIGINT DEFAULT 0, currency TEXT, evidence_due_by TIMESTAMPTZ, event_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS omnix_plus_transactions (
+        id BIGSERIAL PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL, plan_id TEXT,
+        stripe_invoice_id TEXT, stripe_payment_intent_id TEXT, amount_minor BIGINT NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'XOF', status TEXT NOT NULL, invoice_url TEXT, receipt_url TEXT,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS omnix_plus_transactions_user_idx ON omnix_plus_transactions(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS omnix_account_devices (
+        user_id TEXT NOT NULL, device_id TEXT NOT NULL, name TEXT, first_seen TIMESTAMPTZ DEFAULT now(), last_seen TIMESTAMPTZ DEFAULT now(),
+        PRIMARY KEY(user_id,device_id)
+      );
+      CREATE INDEX IF NOT EXISTS omnix_account_devices_seen_idx ON omnix_account_devices(user_id,last_seen DESC);
+      CREATE TABLE IF NOT EXISTS omnix_media_activity (
+        id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, item_id TEXT, title TEXT, requested_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS omnix_media_activity_user_idx ON omnix_media_activity(user_id,requested_at DESC);
+      CREATE TABLE IF NOT EXISTS omnix_account_controls (
+        user_id TEXT PRIMARY KEY, suspended BOOLEAN NOT NULL DEFAULT false, reason TEXT, until_at TIMESTAMPTZ,
+        updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS omnix_plus_invoice_unique_idx ON omnix_plus_transactions(stripe_invoice_id) WHERE stripe_invoice_id IS NOT NULL;
     `);
+    await this.pool.query('ALTER TABLE omnix_plus_subscriptions ADD COLUMN IF NOT EXISTS stripe_checkout_session_id TEXT');
+    await this.pool.query('CREATE UNIQUE INDEX IF NOT EXISTS omnix_plus_checkout_session_unique_idx ON omnix_plus_subscriptions(stripe_checkout_session_id) WHERE stripe_checkout_session_id IS NOT NULL');
     // Chaînes personnelles (envoyées dans le compte d'un utilisateur) + traitement des demandes
     await this.pool.query('ALTER TABLE tv_channels ADD COLUMN IF NOT EXISTS owner_id TEXT');
     await this.pool.query('ALTER TABLE channel_requests ADD COLUMN IF NOT EXISTS processed_at TIMESTAMPTZ');
@@ -833,10 +903,68 @@ class PgStore {
   async listUsers() {
     const { rows } = await this.pool.query(
       `SELECT u.id, u.username, u.first_name, u.last_name, u.avatar_url,
-              (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.user_id=u.id) AS conversations
-       FROM omnix_users u ORDER BY u.created_at DESC`
+              (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.user_id=u.id) AS conversations,
+              (SELECT COUNT(*) FROM omnix_account_devices d WHERE d.user_id=u.id AND d.last_seen>now()-interval '10 minutes') AS active_devices,
+              COALESCE(ac.suspended,false) AS suspended, ps.plan_id AS plus_plan, ps.status AS plus_status
+       FROM omnix_users u LEFT JOIN omnix_account_controls ac ON ac.user_id=u.id
+       LEFT JOIN omnix_plus_subscriptions ps ON ps.user_id=u.id ORDER BY u.created_at DESC`
     );
-    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0 }));
+    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0, activeDevices: Number(r.active_devices) || 0, suspended: !!r.suspended, plusPlan: r.plus_plan || null, plusStatus: r.plus_status || null }));
+  }
+  async touchDevice(uid, deviceId, name) {
+    await this.upsertUser({ id: uid });
+    await this.pool.query(`INSERT INTO omnix_account_devices (user_id,device_id,name) VALUES ($1,$2,$3)
+      ON CONFLICT (user_id,device_id) DO UPDATE SET name=EXCLUDED.name,
+      last_seen=CASE WHEN omnix_account_devices.last_seen < now()-interval '60 seconds' THEN now() ELSE omnix_account_devices.last_seen END`, [uid, deviceId, String(name || 'Web').slice(0,80)]);
+  }
+  async logMediaActivity(uid, kind, itemId, title) {
+    const { rows } = await this.pool.query('INSERT INTO omnix_media_activity (user_id,kind,item_id,title) VALUES ($1,$2,$3,$4) RETURNING user_id,kind,item_id,title,requested_at', [uid, kind, String(itemId || '').slice(0,160), String(title || '').slice(0,240)]);
+    return rows[0];
+  }
+  async getAccountControl(uid) {
+    const { rows } = await this.pool.query('SELECT user_id,suspended,reason,until_at,updated_by,updated_at FROM omnix_account_controls WHERE user_id=$1', [uid]);
+    const r = rows[0]; return r ? { userId:r.user_id,suspended:r.suspended,reason:r.reason,until:r.until_at,updatedBy:r.updated_by,updatedAt:r.updated_at } : { userId:uid,suspended:false,reason:null,until:null };
+  }
+  async setAccountControl(uid, control, adminId) {
+    const { rows } = await this.pool.query(`INSERT INTO omnix_account_controls (user_id,suspended,reason,until_at,updated_by)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id) DO UPDATE SET suspended=EXCLUDED.suspended,reason=EXCLUDED.reason,
+      until_at=EXCLUDED.until_at,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING *`,
+    [uid,!!control.suspended,control.suspended?String(control.reason||'').slice(0,500):null,control.suspended&&control.until?new Date(control.until):null,adminId]);
+    const r=rows[0]; return { userId:r.user_id,suspended:r.suspended,reason:r.reason,until:r.until_at,updatedBy:r.updated_by,updatedAt:r.updated_at };
+  }
+  async getAdminUserDetail(uid) {
+    const [u,d,m,s,c,v,cr,pay,conv,msgs] = await Promise.all([
+      this.pool.query('SELECT id,username,first_name,last_name,avatar_url,created_at FROM omnix_users WHERE id=$1',[uid]),
+      this.pool.query('SELECT device_id,name,first_seen,last_seen,(last_seen>now()-interval \'10 minutes\') AS active FROM omnix_account_devices WHERE user_id=$1 ORDER BY last_seen DESC',[uid]),
+      this.pool.query('SELECT kind,item_id,title,requested_at FROM omnix_media_activity WHERE user_id=$1 ORDER BY requested_at DESC LIMIT 100',[uid]),
+      this.pool.query('SELECT plan_id,status,started_at,current_period_end,cancel_at_period_end,lifetime FROM omnix_plus_subscriptions WHERE user_id=$1',[uid]),
+      this.pool.query('SELECT suspended,reason,until_at,updated_by,updated_at FROM omnix_account_controls WHERE user_id=$1',[uid]),
+      this.pool.query('SELECT id,name,grp FROM tv_channels WHERE owner_id=$1 ORDER BY name',[uid]),
+      this.pool.query('SELECT COUNT(*)::int AS n FROM channel_requests WHERE requester_id=$1',[uid]),
+      this.pool.query('SELECT plan_id,amount_minor,currency,status,invoice_url,created_at FROM omnix_plus_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',[uid]),
+      this.pool.query('SELECT COUNT(DISTINCT conversation_id)::int AS n FROM conversation_participants WHERE user_id=$1',[uid]),
+      this.pool.query('SELECT COUNT(*)::int AS n FROM messages WHERE sender_id=$1',[uid]),
+    ]);
+    if(!u.rows[0]) return null;
+    const r=u.rows[0], control=c.rows[0]||{};
+    return { user:{id:r.id,username:r.username,firstName:r.first_name,lastName:r.last_name,avatarUrl:r.avatar_url,createdAt:r.created_at}, devices:d.rows, activeDevices:d.rows.filter(x=>x.active).length,
+      mediaActivity:m.rows, subscription:s.rows[0]||null, control:{userId:uid,suspended:!!control.suspended,reason:control.reason||null,until:control.until_at||null,updatedBy:control.updated_by||null,updatedAt:control.updated_at||null},
+      library:{personalChannels:v.rows,channelRequests:Number(cr.rows[0]?.n)||0}, transactions:pay.rows,
+      usage:{conversations:Number(conv.rows[0]?.n)||0,messagesSent:Number(msgs.rows[0]?.n)||0} };
+  }
+  async listPlusPayments() {
+    const [totals,items,disputes] = await Promise.all([
+      this.pool.query(`SELECT COUNT(*) FILTER (WHERE status='paid')::int AS accepted, COUNT(*) FILTER (WHERE status IN ('failed','declined','rejected','payment_failed'))::int AS failed,
+        COUNT(*) FILTER (WHERE status='refunded')::int AS refunded, COALESCE(SUM(amount_minor) FILTER (WHERE status='paid'),0)::bigint AS gross_minor,
+        MIN(currency) FILTER (WHERE status='paid') AS currency FROM omnix_plus_transactions`),
+      this.pool.query(`SELECT t.id,t.user_id,u.username,u.first_name,u.last_name,t.plan_id,t.amount_minor,t.currency,t.status,t.invoice_url,t.receipt_url,t.created_at,
+        EXISTS(SELECT 1 FROM omnix_plus_disputes d WHERE d.payment_intent_id=t.stripe_payment_intent_id AND d.status NOT IN ('won','warning_closed')) AS disputed
+        FROM omnix_plus_transactions t LEFT JOIN omnix_users u ON u.id=t.user_id ORDER BY t.created_at DESC LIMIT 300`),
+      this.pool.query("SELECT COUNT(*)::int AS n FROM omnix_plus_disputes WHERE status NOT IN ('won','warning_closed')"),
+    ]);
+    const t=totals.rows[0]||{};
+    const failedCount=items.rows.filter((r)=>['failed','declined','rejected','payment_failed'].includes(String(r.status||'').toLowerCase())).length;
+    return { totals:{accepted:Number(t.accepted)||0,failed:failedCount,refunded:Number(t.refunded)||0,disputed:Number(disputes.rows[0]?.n)||0,grossMinor:Number(t.gross_minor)||0,currency:t.currency||null}, items:items.rows };
   }
   // --- Chaînes TV (backend OMNIX) ------------------------------------------
   static pgChannel(r) {

@@ -9,14 +9,14 @@ import { DEFAULT_PLANS, type OmnixPlan } from '@/lib/plans';
 
 type Stats = { users: number; conversations: number; messages: number; broadcasts: number; channels?: number };
 type Metrics = { labels: string[]; messages: number[]; conversations: number[] };
-type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number };
+type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number; activeDevices?: number; suspended?: boolean; plusPlan?: string | null; plusStatus?: string | null };
 type ACT = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string; is_group?: boolean; conv_name?: string | null; first_name?: string | null; last_name?: string | null; username?: string | null };
 type BC = { id: string; title: string; body: string; createdAt: string };
 type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; last_error?: string | null; checked_at?: string; created_at?: string };
 type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Ch = { id: string; name: string; group?: string; logo?: string | null; playUrl: string; active?: boolean; sort?: number; health?: string; lastError?: string | null; checkedAt?: string | null };
-type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'plans' | 'settings' | 'terminal';
+type Tab = 'overview' | 'clients' | 'payments' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'plans' | 'settings' | 'terminal';
 type VItem = { id: string; archiveId: string; title: string; category: string; kind: string; year?: number | null; license?: string | null; description?: string | null; active?: boolean; sort?: number; thumbnail?: string };
 
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
@@ -30,6 +30,13 @@ export default function Admin() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [users, setUsers] = useState<AU[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [userDetail, setUserDetail] = useState<any>(null);
+  const [userDetailBusy, setUserDetailBusy] = useState(false);
+  const [userActionBusy, setUserActionBusy] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendUntil, setSuspendUntil] = useState('');
+  const [paymentOverview, setPaymentOverview] = useState<any>(null);
   const [activity, setActivity] = useState<ACT[]>([]);
   const [bcs, setBcs] = useState<BC[]>([]);
   const [channels, setChannels] = useState<CH[]>([]);
@@ -55,18 +62,18 @@ export default function Admin() {
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [s, m, u, a, b, tv, ch, cr, st, vd, pl] = await Promise.all([
+      const [s, m, u, a, b, tv, ch, cr, st, vd, pl, payments] = await Promise.all([
         api<any>(E.adminStats), api<any>(E.adminMetrics), api<any>(E.adminUsers),
         api<any>(E.adminActivity), api<any>(E.adminBroadcasts), api<any>(E.adminChannels).catch(() => []),
         api<any>(E.adminChannelCatalog).catch(() => []),
         api<any>(E.adminChannelRequests).catch(() => []), api<any>(E.adminSettings),
-        api<any>(E.adminVod).catch(() => []), api<any>(E.adminPlans).catch(() => null),
+        api<any>(E.adminVod).catch(() => []), api<any>(E.adminPlans).catch(() => null), api<any>(E.adminPayments).catch(() => null),
       ]);
       setStats(s); setMetrics(m || null); setUsers(Array.isArray(u) ? u : []);
       setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []);
       setChs((Array.isArray(tv) ? tv : []).slice().sort(sortCh));
       setChannels((Array.isArray(ch) ? ch : []).slice().sort((a, b) => String(a.name || b.channel_name || '').localeCompare(String(b.name || b.channel_name || ''), 'fr', { sensitivity: 'base', numeric: true }))); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
-      setVods(Array.isArray(vd) ? vd : []);
+      setVods(Array.isArray(vd) ? vd : []); setPaymentOverview(payments);
       setPlans(Array.isArray(pl?.items) && pl.items.length === DEFAULT_PLANS.length && pl.items.every((p: any) => DEFAULT_PLANS.some((base) => base.id === p.id) && Array.isArray(p.benefits)) ? pl.items : DEFAULT_PLANS);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
@@ -122,6 +129,21 @@ export default function Admin() {
     } catch (e: any) { setChErr(e.message); } finally { setChecking(false); }
   };
   const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch {} };
+  const openUserDetail = async (id: string) => {
+    setSelectedUserId(id); setUserDetailBusy(true); setUserDetail(null); setErr('');
+    try { setUserDetail(await api(E.adminUser(id))); }
+    catch (e: any) { setErr(e.message || 'Détails utilisateur indisponibles'); }
+    finally { setUserDetailBusy(false); }
+  };
+  const updateUserControl = async (suspended: boolean) => {
+    if (!selectedUserId) return;
+    setUserActionBusy(true); setErr('');
+    try {
+      const next = await api<any>(E.adminUserControl(selectedUserId), { method: 'PUT', body: { suspended, reason: suspended ? suspendReason : '', until: suspended && suspendUntil ? new Date(suspendUntil).toISOString() : null } });
+      setUserDetail((d: any) => d ? { ...d, control: next } : d); setSuspendReason(''); setSuspendUntil(''); load();
+    } catch (e: any) { setErr(e.message || 'Modification impossible'); }
+    finally { setUserActionBusy(false); }
+  };
   const [reqUrls, setReqUrls] = useState<Record<string, string>>({});
   const setReqStatus = async (id: string, status: string) => {
     try {
@@ -206,7 +228,7 @@ export default function Admin() {
   const top = useMemo(() => [...users].sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
   const maxConv = Math.max(1, ...top.map((u) => u.conversations ?? 0));
   const brokenUnavailable = useMemo(() => chs.filter((c) => hStatus(c) === 'broken'), [chs]);
-  if (adminAllowed === false) return <section className="card admin-denied"><Icon n="shield" size={28} /><h1>Administration réservée</h1><p>Ce compte n’a pas les droits nécessaires pour accéder à la console.</p><Link className="btn ghost" href="/">Retour à l’accueil</Link></section>;
+  if (adminAllowed === false) return <section className="card admin-denied"><Icon n="shield" size={28} /><h1>Administration réservée</h1><p>Ce compte n’a pas les droits nécessaires pour accéder à la console.</p><Link className="btn" href="/admin/login">Connexion super-administrateur</Link><Link className="btn ghost" href="/">Retour au compte utilisateur</Link></section>;
   if (adminAllowed !== true) return <p className="muted">Vérification de l’accès administrateur…</p>;
   if (err && !stats) return <p className="err muted">{err}</p>;
   if (!stats) return <p className="muted">Chargement…</p>;
@@ -214,6 +236,7 @@ export default function Admin() {
   const NAV: { id: Tab; label: string; icon: string }[] = [
     { id: 'overview', label: 'Supervision', icon: 'compass' },
     { id: 'clients', label: 'Clients', icon: 'users' },
+    { id: 'payments', label: 'Encaissements', icon: 'credit' },
     { id: 'tv', label: 'Chaînes TV', icon: 'tv' },
     { id: 'vod', label: 'VOD', icon: 'play' },
     { id: 'channels', label: 'Chaînes & versions', icon: 'comment' },
@@ -222,7 +245,7 @@ export default function Admin() {
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
     { id: 'terminal', label: 'Terminal CMD', icon: 'spark' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', plans: 'Gestion des offres OMNIX Plus', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', payments: 'Encaissements', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', plans: 'Gestion des offres OMNIX Plus', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -262,10 +285,10 @@ export default function Admin() {
           <h1>{TITLES[tab]}</h1>
           <span className="pill"><span className="dot" /> Plateforme en ligne</span>
           <span style={{ marginLeft: 'auto' }} />
-          <Link className="btn ghost" href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon n="home" size={18} /> Compte utilisateur</Link>
           <button className="btn ghost" onClick={load} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon n="refresh" size={18} /> Actualiser
           </button>
+          <Link className="btn ghost" href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon n="home" size={18} /> Compte utilisateur</Link>
         </header>
         {err && <p className="err muted" style={{ marginTop: 0 }}>{err}</p>}
 
@@ -343,11 +366,11 @@ export default function Admin() {
             <div style={{ overflowX: 'auto' }}>
               <table className="actable" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
                 <thead><tr style={{ textAlign: 'left', color: 'var(--mut)' }}>
-                  <th style={th}>Client</th><th style={th}>Identifiant</th><th style={th}>Conversations</th><th style={th}>Statut</th>
+                  <th style={th}>Client</th><th style={th}>Identifiant</th><th style={th}>Conversations</th><th style={th}>Appareils · OMNIX+</th><th style={th}>Statut</th>
                 </tr></thead>
                 <tbody>
                   {filtered.map((u) => (
-                    <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>
+                    <tr key={u.id} onClick={() => openUserDetail(u.id)} style={{ borderTop: '1px solid var(--line)', cursor: 'pointer' }}>
                       <td style={td} data-label="Client">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--grad)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700, flex: 'none' }}>{initialsOf(nameOf(u))}</span>
@@ -356,13 +379,56 @@ export default function Admin() {
                       </td>
                       <td style={td} data-label="Identifiant"><code style={{ fontSize: 12, color: 'var(--mut)' }}>{shortId(u.id)}</code></td>
                       <td style={td} data-label="Conversations">{u.conversations ?? 0}</td>
-                      <td style={td} data-label="Statut"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} /> Actif</span></td>
+                      <td style={td} data-label="Appareils · OMNIX+">{u.activeDevices ?? 0} actif(s) · {u.plusStatus ? `${u.plusPlan || 'OMNIX+'} — ${u.plusStatus}` : 'Aucun abonnement'}</td>
+                      <td style={td} data-label="Statut"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: u.suspended ? '#dc2626' : '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: u.suspended ? '#ef4444' : '#22c55e' }} /> {u.suspended ? 'Suspendu' : 'Actif'}</span></td>
                     </tr>
                   ))}
-                  {filtered.length === 0 && <tr><td style={td} colSpan={4} className="muted">Aucun client ne correspond.</td></tr>}
+                  {filtered.length === 0 && <tr><td style={td} colSpan={5} className="muted">Aucun client ne correspond.</td></tr>}
                 </tbody>
               </table>
             </div>
+          </section>
+        )}
+
+        {tab === 'clients' && selectedUserId && (
+          <section className="card" style={{padding:18,marginTop:14}}>
+            <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><h2 style={{margin:0,fontSize:17}}>Dossier diagnostic — {userDetail?.user?.username || shortId(selectedUserId)}</h2><button className="btn ghost" onClick={()=>{setSelectedUserId('');setUserDetail(null)}}>Fermer</button></div>
+            {userDetailBusy && <p className="muted">Chargement du dossier…</p>}
+            {userDetail && <>
+              <div className="acgrid" style={{marginTop:14}}>
+                {[['Créé',userDetail.user.createdAt ? new Date(userDetail.user.createdAt).toLocaleString() : 'Non disponible'],['OMNIX+',userDetail.subscription ? `${userDetail.subscription.plan_id || 'Offre'} · ${userDetail.subscription.status || 'statut inconnu'}` : 'Aucun abonnement enregistré'],['Appareils actifs',userDetail.activeDevices ?? 0],['Conversations',userDetail.usage?.conversations ?? 0],['Messages envoyés',userDetail.usage?.messagesSent ?? 0]].map(([k,v])=><div className="kpi" key={String(k)}><span className="muted">{k}</span><b style={{display:'block',fontSize:15,marginTop:8}}>{v}</b></div>)}
+              </div>
+              <h3>Contrôle du compte (restriction d’accès OMNIX)</h3>
+              <p className="muted">{userDetail.control?.suspended ? `Suspendu · ${userDetail.control.reason || 'motif non précisé'}${userDetail.control.until ? ` · jusqu’au ${new Date(userDetail.control.until).toLocaleString()}` : ''}` : 'Compte non suspendu.'}</p>
+              {userDetail.control?.suspended ? <button className="btn" disabled={userActionBusy} onClick={()=>updateUserControl(false)}>Rétablir l’accès</button> : <div style={{display:'grid',gap:8,maxWidth:540}}><input style={inp} placeholder="Motif obligatoire et visible à l’utilisateur" value={suspendReason} onChange={e=>setSuspendReason(e.target.value)} maxLength={500}/><input style={inp} type="datetime-local" value={suspendUntil} onChange={e=>setSuspendUntil(e.target.value)}/><button className="btn ghost" disabled={userActionBusy || !suspendReason.trim()} onClick={()=>updateUserControl(true)}>Suspendre le compte</button></div>}
+              <h3>Bibliothèque / demandes TV</h3><p className="muted">Chaînes personnelles : {userDetail.library?.personalChannels?.length ?? 0} · demandes : {userDetail.library?.channelRequests ?? 0}. Les bibliothèques VOD et historiques non collectés ne sont pas disponibles.</p>
+              {userDetail.library?.personalChannels?.map((c:any)=><div key={c.id}>{c.name} · {c.group}</div>)}
+              <h3>Appareils enregistrés</h3>{userDetail.devices?.length ? userDetail.devices.map((d:any)=><div key={d.deviceId || d.device_id} style={{padding:'7px 0',borderTop:'1px solid var(--line)'}}>{d.name || 'Appareil'} · dernier contact {new Date(d.lastSeen || d.last_seen).toLocaleString()}</div>) : <p className="muted">Aucun appareil signalé depuis l’activation du suivi.</p>}
+              <h3>Activités média enregistrées</h3>{userDetail.mediaActivity?.length ? userDetail.mediaActivity.map((a:any,i:number)=><div key={a.id || i} style={{padding:'7px 0',borderTop:'1px solid var(--line)'}}>{a.kind} · {a.title || a.item_id} · {new Date(a.requestedAt || a.requested_at).toLocaleString()}</div>) : <p className="muted">Aucune activité média enregistrée.</p>}
+              <h3>Transactions OMNIX+</h3>{userDetail.transactions?.length ? userDetail.transactions.map((p:any)=><div key={p.id} style={{padding:'7px 0',borderTop:'1px solid var(--line)'}}>{p.plan_id} · {p.status} · {p.currency ? `${(Number(p.amount_minor||0)/100).toLocaleString('fr-FR')} ${p.currency}` : 'montant non renseigné'}</div>) : <p className="muted">Aucune transaction.</p>}
+              <p className="muted" style={{fontSize:11}}>Ce dossier ne donne pas accès aux messages privés, mots de passe, jetons ou au contenu des flux vidéo.</p>
+            </>}
+          </section>
+        )}
+
+        {tab === 'payments' && (
+          <section className="card" style={{ padding: 18 }}>
+            <h2 style={{ marginTop: 0, fontSize: 16 }}>Encaissements OMNIX+</h2>
+            {!paymentOverview && <p className="muted">Aucune donnée de paiement disponible. Les méthodes proposées dépendent de la configuration effective du prestataire.</p>}
+            {paymentOverview && <>
+              <div className="acgrid">
+                {[
+                  ['Acceptés', paymentOverview.totals?.accepted ?? 0], ['Refusés / échoués', paymentOverview.totals?.failed ?? 0],
+                  ['Remboursés', paymentOverview.totals?.refunded ?? 0], ['Litiges ouverts', paymentOverview.totals?.disputed ?? 0],
+                  ['Brut accepté', paymentOverview.totals?.currency ? `${(Number(paymentOverview.totals.grossMinor || 0) / 100).toLocaleString('fr-FR')} ${paymentOverview.totals.currency}` : 'Devise non renseignée'],
+                ].map(([label,value]) => <div className="kpi" key={String(label)}><span className="muted">{label}</span><b style={{ display:'block',fontSize:24,marginTop:8 }}>{value}</b></div>)}
+              </div>
+              <p className="muted" style={{fontSize:12}}>Les statuts et devises proviennent des événements enregistrés du prestataire de paiement. Les moyens activés ne sont pas supposés ici ; voir la configuration réelle du compte fournisseur.</p>
+              <div style={{overflowX:'auto'}}><table className="actable" style={{width:'100%',borderCollapse:'collapse',fontSize:13}}><thead><tr style={{textAlign:'left'}}>{['Date','Client','Offre','Montant','Statut','Litige / reçu'].map(x=><th key={x} style={th}>{x}</th>)}</tr></thead><tbody>
+                {(paymentOverview.items || []).map((p:any)=><tr key={p.id} style={{borderTop:'1px solid var(--line)'}}><td style={td}>{p.created_at ? new Date(p.created_at).toLocaleString() : '—'}</td><td style={td}>{[p.first_name,p.last_name].filter(Boolean).join(' ') || p.username || shortId(p.user_id)}</td><td style={td}>{p.plan_id || '—'}</td><td style={td}>{p.currency ? `${(Number(p.amount_minor||0)/100).toLocaleString('fr-FR')} ${p.currency}` : '—'}</td><td style={td}>{p.status || '—'}</td><td style={td}>{p.disputed ? 'Litige ouvert' : p.receipt_url ? <a href={p.receipt_url} target="_blank" rel="noreferrer">Reçu</a> : '—'}</td></tr>)}
+                {!(paymentOverview.items || []).length && <tr><td style={td} colSpan={6}>Aucune transaction prestataire enregistrée.</td></tr>}
+              </tbody></table></div>
+            </>}
           </section>
         )}
 
