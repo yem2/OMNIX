@@ -6,8 +6,7 @@ import Icon from '@/components/Icons';
 import { fullName } from '@/lib/api';
 import { useAuth, useRequireAuth } from '@/lib/auth';
 import { BRAND } from '@/lib/brand';
-
-const L = [['/profile/me', 'user', 'Mon profil'], ['/notifications', 'bell', 'Notifications'], ['/ai', 'spark', 'OMNIX AI — assistant'], ['/admin', 'shield', 'Super Admin'], ['/saved', 'bookmark', 'Enregistrés et aimés'], ['/activity', 'eye', 'Activité et visiteurs'], ['/iptv', 'tv', 'TV en direct'], ['/vod', 'play', 'VOD — films, séries & anime'], ['/music', 'music', 'Musique & audio'], ['/news', 'news', 'Actualités'], ['/market', 'store', 'Marketplace'], ['/communities', 'game', 'Jeux & communautés'], ['/files', 'folder', 'Stockage personnel'], ['/messages', 'chat', 'Messages'], ['/certification', 'crown', 'Certification'], ['/support', 'help', 'Support'], ['/settings', 'gear', 'Paramètres']];
+import { NAV_GROUPS } from '@/lib/navigation';
 
 const OFFERS = [
   { name: 'CHALLENGER', featured: false, services: ['Netflix', 'Amazon Prime', 'Crunchyroll / ADN', "Films d’animation", 'Films'] },
@@ -62,9 +61,21 @@ export default function More() {
           @media(max-width:380px){.plan-card ul{grid-template-columns:1fr}.plan-card li{font-size:13px}}
         `}</style>
       </section>
-      <section className="card menu">
-        {L.map(([h, i, t]) => <Link key={h} href={h} className="row"><span className="mi"><Icon n={i} size={20} /></span><b>{t}</b><Icon n="chevron" size={18} /></Link>)}
-        <button className="row" onClick={async () => { await logout(); router.replace('/login'); }}><span className="mi"><Icon n="out" size={20} /></span><b>Se déconnecter</b></button>
+      <section className="card menu" aria-label="Tous les services OMNIX">
+        {NAV_GROUPS.map((group) => (
+          <div className="menu-group" key={group.label}>
+            <h2>{group.label}</h2>
+            {group.items.map((item) => (
+              <Link key={item.href} href={item.href} className="row">
+                <span className="mi"><Icon n={item.icon} size={20} /></span><b>{item.label}</b><Icon n="chevron" size={18} />
+              </Link>
+            ))}
+          </div>
+        ))}
+        <div className="menu-group menu-account">
+          <h2>Session</h2>
+          <button className="row" onClick={async () => { await logout(); router.replace('/login'); }}><span className="mi"><Icon n="out" size={20} /></span><b>Se déconnecter</b></button>
+        </div>
       </section>
       <p className="foot">{BRAND.name}<br />Auteur : {BRAND.author}</p>
     </>

@@ -194,3 +194,16 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 .cmd-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--card)}
 .cmd-bar input{flex:1;min-width:0;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .cmd-bar .btn{flex:none}
+
+/* Navigation OMNIX : repères communs dans le menu latéral et le menu complet */
+.snav{gap:14px}
+.snav-group{display:grid;gap:3px}
+.snav-group h2,.menu-group h2{margin:8px 12px 4px;color:var(--mut);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.snav-group a{min-width:0}
+.menu-group{padding:5px 0 9px;border-bottom:1px solid var(--line)}
+.menu-group:last-child{border-bottom:0;padding-bottom:0}
+.menu-group h2{margin:8px 12px 6px}
+.menu-group .row{min-width:0}
+.menu-group .row b{min-width:0;overflow-wrap:anywhere}
+.menu-account .row{width:100%;border:0;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+@media(max-width:860px){.snav{gap:9px}.snav-group{gap:2px}}
