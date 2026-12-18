@@ -38,10 +38,10 @@ export const NAV_GROUPS: NavigationGroup[] = [
   {
     label: 'Compte & assistance',
     items: [
+      { href: '/plus', label: 'OMNIX Plus', icon: 'crown' },
       { href: '/certification', label: 'Certification', icon: 'crown' },
       { href: '/support', label: 'Support', icon: 'help' },
       { href: '/settings', label: 'Paramètres', icon: 'gear' },
-      { href: '/admin', label: 'Super Admin', icon: 'shield' },
       { href: '/more', label: 'Menu complet', icon: 'menu' },
     ],
   },

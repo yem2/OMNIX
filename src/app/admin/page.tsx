@@ -6,6 +6,7 @@ import { api, ago, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { BRAND } from '@/lib/brand';
+import { DEFAULT_PLANS, type OmnixPlan } from '@/lib/plans';
 
 type Stats = { users: number; conversations: number; messages: number; broadcasts: number; channels?: number };
 type Metrics = { labels: string[]; messages: number[]; conversations: number[] };
@@ -16,7 +17,7 @@ type CH = { id: string; name?: string; category?: string | null; original_url?: 
 type CR = { id: string; channel_name?: string; requested_url?: string | null; note?: string | null; language?: string; requester_id?: string | null; status?: string; created_at?: string };
 type Settings = { maintenance?: boolean; signupOpen?: boolean; broadcastBanner?: boolean };
 type Ch = { id: string; name: string; group?: string; logo?: string | null; playUrl: string; active?: boolean; sort?: number; health?: string; lastError?: string | null; checkedAt?: string | null };
-type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'settings' | 'terminal';
+type Tab = 'overview' | 'clients' | 'tv' | 'vod' | 'channels' | 'broadcasts' | 'plans' | 'settings' | 'terminal';
 type VItem = { id: string; archiveId: string; title: string; category: string; kind: string; year?: number | null; license?: string | null; description?: string | null; active?: boolean; sort?: number; thumbnail?: string };
 
 const nameOf = (u?: AU) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Utilisateur';
@@ -25,6 +26,7 @@ const shortId = (id?: string) => (id ? (id.length > 16 ? id.slice(0, 10) + '…'
 
 export default function Admin() {
   const { user } = useRequireAuth();
+  const [adminAllowed, setAdminAllowed] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [stats, setStats] = useState<Stats | null>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
@@ -45,6 +47,8 @@ export default function Admin() {
   const [chName, setChName] = useState(''); const [chGroup, setChGroup] = useState(''); const [chLogo, setChLogo] = useState(''); const [chUrl, setChUrl] = useState('');
   const [m3u, setM3u] = useState(''); const [chErr, setChErr] = useState(''); const [chOk, setChOk] = useState('');
   const [vods, setVods] = useState<VItem[]>([]);
+  const [plans, setPlans] = useState<OmnixPlan[]>(DEFAULT_PLANS);
+  const [plansSaved, setPlansSaved] = useState('');
   const [vArch, setVArch] = useState(''); const [vTitle, setVTitle] = useState(''); const [vCat, setVCat] = useState('Films'); const [vKind, setVKind] = useState('movie');
   const [vYear, setVYear] = useState(''); const [vDesc, setVDesc] = useState('');
   const [vErr, setVErr] = useState(''); const [vOk, setVOk] = useState(''); const [vBusy, setVBusy] = useState(false);
@@ -52,27 +56,42 @@ export default function Admin() {
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [s, m, u, a, b, tv, ch, cr, st, vd] = await Promise.all([
+      const [s, m, u, a, b, tv, ch, cr, st, vd, pl] = await Promise.all([
         api<any>(E.adminStats), api<any>(E.adminMetrics), api<any>(E.adminUsers),
         api<any>(E.adminActivity), api<any>(E.adminBroadcasts), api<any>(E.adminChannels).catch(() => []),
         api<any>(E.adminChannelCatalog).catch(() => []),
         api<any>(E.adminChannelRequests).catch(() => []), api<any>(E.adminSettings),
-        api<any>(E.adminVod).catch(() => []),
+        api<any>(E.adminVod).catch(() => []), api<any>(E.adminPlans).catch(() => null),
       ]);
       setStats(s); setMetrics(m || null); setUsers(Array.isArray(u) ? u : []);
       setActivity(Array.isArray(a) ? a : []); setBcs(Array.isArray(b) ? b : []);
       setChs((Array.isArray(tv) ? tv : []).slice().sort(sortCh));
       setChannels((Array.isArray(ch) ? ch : []).slice().sort((a, b) => String(a.name || b.channel_name || '').localeCompare(String(b.name || b.channel_name || ''), 'fr', { sensitivity: 'base', numeric: true }))); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
       setVods(Array.isArray(vd) ? vd : []);
+      setPlans(Array.isArray(pl?.items) && pl.items.length === DEFAULT_PLANS.length ? pl.items : DEFAULT_PLANS);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
-  useEffect(() => { if (user) load(); }, [user, load]);
+  useEffect(() => {
+    let alive = true;
+    setAdminAllowed(null);
+    if (user) api(E.adminAccess).then(() => { if (alive) setAdminAllowed(true); }).catch(() => { if (alive) setAdminAllowed(false); });
+    return () => { alive = false; };
+  }, [user]);
+  useEffect(() => { if (user && adminAllowed) load(); }, [user, adminAllowed, load]);
 
   const broadcast = async (e: React.FormEvent) => {
     e.preventDefault(); if (!title.trim() || !body.trim()) return;
     try { await api(E.adminBroadcasts, { method: 'POST', body: { title, body } }); setTitle(''); setBody(''); load(); }
     catch (e: any) { setErr(e.message); }
   };
+  const savePlans = async () => {
+    setPlansSaved('');
+    try {
+      const r = await api<{ items: OmnixPlan[] }>(E.adminPlans, { method: 'PUT', body: { items: plans } });
+      setPlans(r.items); setPlansSaved('Formules enregistrées.');
+    } catch (e: any) { setErr(e.message || 'Enregistrement impossible'); }
+  };
+  const patchPlan = (id: string, patch: Partial<OmnixPlan>) => setPlans((current) => current.map((p) => p.id === id ? { ...p, ...patch } : p));
   const toggle = async (k: keyof Settings) => {
     const next = { ...set, [k]: !set[k] }; setSet(next);
     try { await api(E.adminSettings, { method: 'PUT', body: next }); } catch (e: any) { setErr(e.message); }
@@ -187,6 +206,8 @@ export default function Admin() {
   }, [users, q]);
   const top = useMemo(() => [...users].sort((a, b) => (b.conversations ?? 0) - (a.conversations ?? 0)).slice(0, 6), [users]);
   const maxConv = Math.max(1, ...top.map((u) => u.conversations ?? 0));
+  if (adminAllowed === false) return <section className="card admin-denied"><Icon n="shield" size={28} /><h1>Administration réservée</h1><p>Ce compte n’a pas les droits nécessaires pour accéder à la console.</p><Link className="btn ghost" href="/">Retour à l’accueil</Link></section>;
+  if (adminAllowed !== true) return <p className="muted">Vérification de l’accès administrateur…</p>;
 
   const brokenUnavailable = useMemo(() => chs.filter((c) => hStatus(c) === 'broken'), [chs]);
   if (err && !stats) return <p className="err muted">{err}</p>;
@@ -199,10 +220,11 @@ export default function Admin() {
     { id: 'vod', label: 'VOD', icon: 'play' },
     { id: 'channels', label: 'Chaînes & versions', icon: 'comment' },
     { id: 'broadcasts', label: 'Annonces', icon: 'fire' },
+    { id: 'plans', label: 'Offres OMNIX Plus', icon: 'crown' },
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
     { id: 'terminal', label: 'Terminal CMD', icon: 'spark' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', plans: 'Gestion des offres OMNIX Plus', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -572,6 +594,23 @@ export default function Admin() {
           </div>
         )}
 
+        {tab === 'plans' && (
+          <section className="admin-plans">
+            <div className="card admin-plan-note"><b>Vente et activation des services</b><p>Cette console publie le descriptif et les tarifs des formules. L’activation réelle des comptes tiers doit passer par les interfaces officielles des distributeurs, un paiement validé et une confirmation serveur — jamais par le partage de mots de passe.</p></div>
+            {plans.map((plan) => (
+              <article className="card admin-plan-editor" key={plan.id}>
+                <div className="admin-plan-top"><div><h2>{plan.name}</h2><small className="muted">{plan.services.length} avantages</small></div><label className="admin-plan-toggle"><input type="checkbox" checked={plan.active} onChange={(e) => patchPlan(plan.id, { active: e.target.checked })} /> Publiée</label></div>
+                <label>Nom de la formule<input value={plan.name} maxLength={48} onChange={(e) => patchPlan(plan.id, { name: e.target.value })} /></label>
+                <label>Présentation<input value={plan.description} maxLength={180} onChange={(e) => patchPlan(plan.id, { description: e.target.value })} /></label>
+                <label>Tarif affiché<input value={plan.priceLabel} maxLength={48} placeholder="Ex. 5 000 FCFA / mois" onChange={(e) => patchPlan(plan.id, { priceLabel: e.target.value })} /></label>
+                <label>Services inclus, un par ligne<textarea rows={4} value={plan.services.join('\n')} onChange={(e) => patchPlan(plan.id, { services: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 20) })} /></label>
+                <label className="admin-plan-toggle"><input type="checkbox" checked={plan.featured} onChange={(e) => patchPlan(plan.id, { featured: e.target.checked })} /> Mettre en avant</label>
+              </article>
+            ))}
+            {plansSaved && <p className="ok muted" role="status">{plansSaved}</p>}
+            <button className="btn" onClick={savePlans}>Enregistrer les formules</button>
+          </section>
+        )}
         {tab === 'settings' && (
           <section className="card" style={{ padding: 18, maxWidth: 560 }}>
             <h2 style={{ marginTop: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="gear" size={18} /> Paramètres de la plateforme</h2>
@@ -686,8 +725,8 @@ function Toggle({ label, desc, on, onClick }: { label: string; desc?: string; on
 type CmdLine = { id: number; kind: 'in' | 'out' | 'err' | 'sys'; text: string; at: string };
 const sortCh = (a: Ch, b: Ch) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { sensitivity: 'base', numeric: true });
 const CMD_TIPS = [
-  'combien de chaînes ?', 'liste les chaînes Info', 'trie les chaînes par ordre alphabétique',
-  'teste France 24', 'diffuse une annonce "Titre" "Message"', 'status', 'help',
+  'Combien de chaînes sont actives ?', 'Montre les chaînes d’information', 'Trie les chaînes par ordre alphabétique',
+  'Vérifie la disponibilité de France 24', 'Annonce une maintenance demain à 22 h', 'Résume l’état de la plateforme', 'Que peux-tu faire ?',
 ];
 function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   const [lines, setLines] = useState<CmdLine[]>([]);
@@ -696,7 +735,7 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   const [hist, setHist] = useState<string[]>([]);
   const [hi, setHi] = useState(-1);
   const endRef = useRef<HTMLDivElement>(null);
-  const inpRef = useRef<HTMLInputElement>(null);
+  const inpRef = useRef<HTMLTextAreaElement>(null);
   const idRef = useRef(1);
   const push = useCallback((L: Omit<CmdLine, 'id' | 'at'>[]) => {
     setLines((prev) => [...prev, ...L.map((x) => ({ ...x, id: idRef.current++, at: new Date().toLocaleTimeString('fr-FR') }))].slice(-400));
@@ -710,7 +749,7 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
         const h = await api<any>(E.adminCmdHistory, { query: { limit: 20 } });
         if (!alive) return;
         const arr = list<any>(h);
-        if (arr.length) push(arr.map((x) => ({ kind: 'sys' as const, text: `↺ ${String(x.cmd)}` })));
+        if (arr.length) push(arr.map((x) => ({ kind: 'sys' as const, text: `Demande récente : ${String(x.cmd)}` })));
       } catch {}
     })();
     return () => { alive = false; };
@@ -726,49 +765,49 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
     push([{ kind: 'in', text: cmd }]);
     setBusy(true);
     try {
-      const r = await api<any>(E.adminCmd, { method: 'POST', body: { cmd } });
+      const r = await api<any>(E.adminCmd, { method: 'POST', body: { message: cmd } });
       push([{ kind: r?.ok === false ? 'err' : 'out', text: String(r?.output ?? '(aucune sortie)') }]);
       if (onChanged) onChanged();
     } catch (e: any) { push([{ kind: 'err', text: '✗ ' + (e?.message || 'Erreur') }]); }
     finally { setBusy(false); inpRef.current?.focus(); }
   };
-  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); run(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!hist.length) return; const n = Math.min(hist.length - 1, hi + 1); setHi(n); setInput(hist[n]); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi <= 0) { setHi(-1); setInput(''); return; } const n = hi - 1; setHi(n); setInput(hist[n]); }
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); }
   };
-  const clear = () => setLines([{ id: idRef.current++, at: new Date().toLocaleTimeString('fr-FR'), kind: 'sys', text: 'Console effacée. Tapez « help ». ' }]);
+  const clear = () => setLines([{ id: idRef.current++, at: new Date().toLocaleTimeString('fr-FR'), kind: 'sys', text: 'Conversation effacée. Vous pouvez écrire une demande en français.' }]);
 
   return (
     <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
         <b style={{ fontSize: 14 }}>Terminal CMD — agent OMNIX</b>
-        <span className="pill" style={{ height: 24, fontSize: 11 }}><span className="dot" style={{ background: busy ? '#b45309' : '#22c55e' }} /> {busy ? 'Exécution…' : 'Connecté'}</span>
+        <span className="pill" style={{ height: 24, fontSize: 11 }}><span className="dot" style={{ background: busy ? '#b45309' : '#22c55e' }} /> {busy ? 'Réponse en cours…' : 'Connecté'}</span>
         <span style={{ marginLeft: 'auto' }} />
         <button className="btn ghost" onClick={clear} style={{ padding: '6px 10px', fontSize: 12 }}>Effacer</button>
       </div>
       <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--mut)', background: 'var(--field)', borderBottom: '1px solid var(--line)' }}>
-        Écrivez en français normal : l’agent comprend et agit (chaînes, santé, annonces, réglages, VOD…). Ex. « combien de chaînes ? », « désactive TF1 », « trie les chaînes par ordre alphabétique ».
+        Parlez à l’assistant comme dans une conversation : posez une question ou demandez une action autorisée. Aucune commande de terminal n’est nécessaire.
       </div>
-      <div className="cmd-out" role="log" aria-live="polite" onClick={() => inpRef.current?.focus()}>
+      <div className="cmd-out" role="log" aria-live="polite" aria-label="Conversation avec l’assistant OMNIX">
         {lines.map((l) => (
           <div key={l.id} className={`cmd-line ${l.kind}`}>
-            {l.kind === 'in' ? <span className="cmd-p">admin@omnix:~$ </span> : l.kind === 'out' ? <span className="cmd-p ok">omnix&gt; </span> : l.kind === 'err' ? <span className="cmd-p bad">erreur&gt; </span> : null}
-            <pre>{l.text}</pre>
+            <div className="cmd-bubble">
+              <small className="cmd-who">{l.kind === 'in' ? 'Vous' : l.kind === 'sys' ? 'OMNIX' : 'Assistant OMNIX'}</small>
+              <div className="cmd-text">{l.text}</div>
+            </div>
           </div>
         ))}
-        {busy && <div className="cmd-line sys"><span className="cmd-p">…</span></div>}
+        {busy && <div className="cmd-line sys"><div className="cmd-bubble"><small className="cmd-who">Assistant OMNIX</small><div className="cmd-text">Je prépare ma réponse…</div></div></div>}
         <div ref={endRef} />
       </div>
-      <div className="cmd-tips">
-        {CMD_TIPS.map((t) => <button key={t} className="cmd-tip" onClick={() => run(t)}>{t}</button>)}
+      <div className="cmd-tips" aria-label="Suggestions de demandes">
+        {CMD_TIPS.map((t) => <button key={t} className="cmd-tip" onClick={() => run(t)} disabled={busy}>{t}</button>)}
       </div>
-      <div className="cmd-bar">
-        <span className="cmd-p">admin@omnix:~$</span>
-        <input ref={inpRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
-          placeholder="Demandez en français, ou tapez une commande…" spellCheck={false} autoComplete="off" aria-label="Commande" />
-        <button className="btn" disabled={busy || !input.trim()} onClick={() => run()}>Entrée ↵</button>
-      </div>
+      <form className="cmd-bar" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+        <textarea ref={inpRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey}
+          placeholder="Écrivez votre demande… (Maj + Entrée pour un retour à la ligne)" aria-label="Votre demande à l’assistant"
+          rows={2} disabled={busy} />
+        <button className="btn" type="submit" disabled={busy || !input.trim()}>{busy ? '…' : 'Envoyer'}</button>
+      </form>
     </section>
   );
 }

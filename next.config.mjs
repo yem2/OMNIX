@@ -5,7 +5,7 @@ export default {
   // `pg` est chargé par import() dynamique dans server/store.mjs : sans cette option le
   // traceur Next ne l'inclut pas dans la fonction serverless et l'import échoue en prod
   // (repli silencieux sur le stockage mémoire -> catalogue TV perdu à chaque déploiement).
-  experimental: { serverComponentsExternalPackages: ['pg'] },
+  serverExternalPackages: ['pg'],
   output: process.env.DOCKER_BUILD ? 'standalone' : undefined,
   poweredByHeader: false,
   images: { unoptimized: true },

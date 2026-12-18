@@ -10,6 +10,7 @@ import Avatar from './Avatar';
 import Icon from './Icons';
 import RightRail from './RightRail';
 import { NAV_GROUPS } from '@/lib/navigation';
+import { useAdminAccess } from '@/lib/admin-access';
 
 // Mobile : barre du bas (inchangée)
 const tabs = [
@@ -27,6 +28,7 @@ const AUTH = ['/login', '/register', '/forgot'];
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const p = usePathname(); const router = useRouter(); const { user, logout } = useAuth();
+  const isAdmin = useAdminAccess(!!user);
   const [unread, setUnread] = useState(0); const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [q, setQ] = useState(''); const [menu, setMenu] = useState(false); const box = useRef<HTMLDivElement>(null);
 
@@ -60,6 +62,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     router.push(s ? `/explore?q=${encodeURIComponent(s)}` : '/explore'); window.dispatchEvent(new CustomEvent('omnix:search', { detail: s }));
   };
   const home = (h: string) => { if (h === '/' && p === '/') refresh(); };
+  const navGroups = isAdmin ? [...NAV_GROUPS, { label: 'Administration', items: [{ href: '/admin', label: 'Administration', icon: 'shield' }] }] : NAV_GROUPS;
 
   return (
     <div className={show ? 'shell' + (rail ? ' has-rail' : '') + (reels ? ' is-reels' : '') + (p.startsWith('/admin') ? ' wide' : '') : 'plain'}>
@@ -77,9 +80,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <aside className="side">
           <Link href="/" className="sbrand" aria-label="OMNIX" onClick={() => home('/')}><img src="/icon-192" alt="" /><span>OMNIX</span></Link>
           <nav className="snav" aria-label="Navigation principale">
-            {NAV_GROUPS.map((group) => (
-              <section className="snav-group" key={group.label} aria-label={group.label}>
-                <h2>{group.label}</h2>
+            {navGroups.map((group) => (
+              <details className="snav-group" key={group.label} open={group.items.some((item) => onSide(item.href))}>
+                <summary>{group.label}<Icon n="down" size={14} /></summary>
                 {group.items.map((t) => (
                   <Link key={t.href} href={t.href} className={onSide(t.href) ? 'on' : ''} onClick={() => home(t.href)}>
                     <span className="ic">
@@ -89,13 +92,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     {t.label}
                   </Link>
                 ))}
-              </section>
+              </details>
             ))}
           </nav>
-          <Link href="/more" className="plusbox">
+          <Link href="/plus" className="plusbox">
             <b><Icon n="crown" size={16} /> OMNIX Plus</b>
-            <small>Plus de fonctionnalités, plus d’avantages !</small>
-            <span>Découvrir</span>
+            <small>Comparez les formules de divertissement.</small>
+            <span>Voir les formules</span>
           </Link>
         </aside>
       )}

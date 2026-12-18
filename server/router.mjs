@@ -418,18 +418,6 @@ async function vodRoute(method, path, ctx) {
 // (chaînes TV, demandes, réglages, annonces, VOD, musique) + boîte aux lettres
 // « agent » (messages libres enregistrés dans omnix_docs et traités par le
 // répondeur OMNIX AI, ou par un modèle externe si AI_API_URL/AI_API_KEY sont définis).
-function cmdTokens(line) {
-  const out = []; let cur = ''; let q = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) { if (ch === q) q = null; else cur += ch; continue; }
-    if (ch === '"' || ch === "'") { q = ch; continue; }
-    if (/\s/.test(ch)) { if (cur) { out.push(cur); cur = ''; } continue; }
-    cur += ch;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 function normName(x) {
   return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/\([^)]*\)/g, ' ').replace(/\b(1080p|720p|576p|540p|480p|360p|240p)\b/g, ' ')
@@ -482,231 +470,6 @@ async function agentModelReply(text, context) {
     return msg ? String(msg).slice(0, 4000) : null;
   } catch { return null; }
 }
-async function cmdHelp() {
-  return [
-    'OMNIX · Terminal CMD — langage naturel + commandes classiques',
-    '',
-    'PARLEZ NORMALEMENT (l’agent exécute réellement les actions) :',
-    '  « combien de chaînes au catalogue ? »      « liste les chaînes Info »',
-    '  « ajoute la chaîne "Ma TV" https://exemple.com/live.m3u8 Sport »',
-    '  « active / désactive / supprime la chaîne TF1 »',
-    '  « teste France 24 »                       « vérifie toutes les chaînes »',
-    '  « trie les chaînes par ordre alphabétique »',
-    '  « diffuse une annonce "Titre" "Message" »',
-    '  « active les inscriptions » / « coupe la maintenance »',
-    '  « approuve la demande <id|nom> [url] »     « refuse la demande <id|nom> »',
-    '  « ajoute le film "Titre" archive:identifiant »   « liste la VOD »',
-    '  « montre les utilisateurs »                « état de la plateforme »',
-    '',
-    'COMMANDES CLASSIQUES (raccourcis) :',
-    '  help | status | whoami',
-    '  channels list [filtre] | channels add "Nom" <url> [groupe]',
-    '  channels on|off|rm <nom-ou-id> | channels health [nom-ou-id]',
-    '  channels sort                      reclasse les chaînes A→Z',
-    '  catalog sync                       ajoute les chaînes par défaut absentes de la base',
-    '  requests list [pending|approved|rejected] | requests approve <id> [url] | requests reject <id>',
-    '  broadcast "Titre" "Message" | settings show | settings set <clé> <on|off>',
-    '  vod list [catégorie] | music list | users list',
-    '  agent <message>                    passer par l’agent (langage naturel)',
-    '  inbox [clear] | history',
-  ].join('\n');
-}
-async function runAdminCmd(store, ctx, line) {
-  const raw = String(line || '').trim();
-  if (!raw) return { ok: true, output: '' };
-  const t = cmdTokens(raw);
-  const cmd = (t[0] || '').toLowerCase();
-  const rest = t.slice(1);
-  const has = (...names) => names.includes(cmd);
-
-  if (has('help', '?', 'aide')) return { ok: true, output: await cmdHelp() };
-  if (cmd === 'whoami') {
-    const ids = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-    return { ok: true, output: `uid=${ctx.uid || '—'}\nrole=super-admin\nadmin_user_ids=${ids.length ? ids.length + ' configuré(s)' : 'ouvert (mode démo)'}` };
-  }
-  if (has('status', 'stats', 'etat', 'état')) {
-    const st = await store.stats();
-    const chs = await store.listChannels({ includeInactive: true });
-    const byGroup = {}; const byHealth = {};
-    for (const c of chs) { byGroup[c.group || 'Autres'] = (byGroup[c.group || 'Autres'] || 0) + 1; const h = c.health || 'unknown'; byHealth[h] = (byHealth[h] || 0) + 1; }
-    const settings = await store.getSettings();
-    return { ok: true, output: [
-      `stockage      : ${st.storage || store.constructor.name}`,
-      `clients       : ${st.users}   conversations : ${st.conversations}   messages : ${st.messages}`,
-      `chaînes TV    : ${chs.length} (${chs.filter((c) => c.active !== false).length} actives)`,
-      `par groupe    : ${Object.entries(byGroup).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
-      `santé TV      : ${Object.entries(byHealth).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
-      `catalogue     : v${CATALOG_VERSION} (${DEFAULT_CHANNELS.length} chaînes par défaut)`,
-      `VOD           : ${st.vod ?? '—'}   musique : ${(await store.listMusic({ includeInactive: true })).length}`,
-      `maintenance   : ${settings.maintenance ? 'OUI' : 'non'}   inscriptions : ${settings.signupOpen === false ? 'fermées' : 'ouvertes'}`,
-    ].join('\n') };
-  }
-  if (cmd === 'channels' || cmd === 'chaine' || cmd === 'chaînes' || cmd === 'tv') {
-    const sub = (rest[0] || 'list').toLowerCase();
-    if (sub === 'sort' || sub === 'trie' || sub === 'trier' || sub === 'alpha' || sub === 'alphabetique') {
-      const n = typeof store.sortChannelsAlphabetically === 'function' ? await store.sortChannelsAlphabetically() : (await store.listChannels({ includeInactive: true })).length;
-      return { ok: true, output: `✓ ${n} chaîne(s) classée(s) par ordre alphabétique (A→Z).` };
-    }
-    if (sub === 'list' || sub === 'ls' || sub === 'search') {
-      const f = rest.slice(1).join(' ');
-      const all = await store.listChannels({ includeInactive: true });
-      const t2 = normName(f);
-      const items = t2 ? all.filter((c) => normName(c.name).includes(t2) || normName(c.group).includes(t2)) : all;
-      if (!items.length) return { ok: true, output: `Aucune chaîne pour « ${f} ».` };
-      return { ok: true, output: items.slice(0, 200).map((c) => `${c.id.slice(0, 8)}  ${c.active === false ? '○' : '●'}  [${c.group || 'Autres'}]  ${c.name}  —  ${c.playUrl}`).join('\n') + (items.length > 200 ? `\n… ${items.length - 200} de plus` : '') };
-    }
-    if (sub === 'add') {
-      const name = rest[1] || '';
-      const url = rest[2] || '';
-      const group = rest[3] || 'Autres';
-      if (!name || !url) return { ok: false, output: 'Usage : channels add "Nom" <url> [groupe]' };
-      const ch = await store.createChannel(cleanChannelInput({ name, playUrl: url, group }));
-      // Traitement des demandes en attente portant ce nom (même logique que l'API admin).
-      try {
-        const pending = (await store.listChannelRequests()).filter((r) => r.status === 'pending');
-        for (const r of pending) { const a = normName(r.channel_name); const b = normName(ch.name); if (a && (a === b || (a.length >= 3 && b.startsWith(a)))) await store.setChannelRequestStatus(r.id, 'approved', { url: ch.playUrl }); }
-      } catch {}
-      return { ok: true, output: `✓ Chaîne ajoutée : ${ch.name} [${ch.group}] (${ch.id})\n  ${ch.playUrl}` };
-    }
-    if (sub === 'on' || sub === 'off' || sub === 'rm' || sub === 'delete' || sub === 'del') {
-      const key = rest.slice(1).join(' ');
-      if (!key) return { ok: false, output: `Usage : channels ${sub} <nom-ou-id>` };
-      const all = await store.listChannels({ includeInactive: true });
-      const k = normName(key);
-      const target = all.find((c) => c.id === key || c.id.startsWith(key)) || all.find((c) => normName(c.name) === k)
-        || all.filter((c) => normName(c.name).includes(k)).sort((a, b) => a.name.length - b.name.length)[0];
-      if (!target) return { ok: false, output: `Chaîne introuvable : ${key}` };
-      if (sub === 'rm' || sub === 'delete' || sub === 'del') { await store.deleteChannel(target.id); return { ok: true, output: `✓ Supprimée : ${target.name}` }; }
-      const ch = await store.updateChannel(target.id, { active: sub === 'on' });
-      return { ok: true, output: `✓ ${ch.active ? 'Activée' : 'Désactivée'} : ${ch.name}` };
-    }
-    if (sub === 'health' || sub === 'check' || sub === 'test') {
-      const key = rest.slice(1).join(' ');
-      if (key) {
-        const all = await store.listChannels({ includeInactive: true });
-        const k = normName(key);
-        const target = all.find((c) => c.id === key || c.id.startsWith(key)) || all.find((c) => normName(c.name) === k) || all.find((c) => normName(c.name).includes(k));
-        if (!target) return { ok: false, output: `Chaîne introuvable : ${key}` };
-        const ch = await store.checkChannelHealth(target.id);
-        return { ok: ch.health === 'working', output: `${ch.health === 'working' ? '✓' : '✗'} ${ch.name} → ${ch.health}${ch.lastError ? ' (' + ch.lastError + ')' : ''}` };
-      }
-      const sum = await store.checkAllChannelHealth();
-      return { ok: true, output: `Sonde terminée : ${sum.checked} chaînes — working ${sum.working || 0} · broken ${sum.broken || 0}` };
-    }
-    return { ok: false, output: `Sous-commande inconnue : channels ${sub}. Voir help.` };
-  }
-  if (cmd === 'catalog') {
-    const sub = (rest[0] || '').toLowerCase();
-    if (sub === 'sync' || sub === 'resync' || sub === 'add') {
-      const existing = await store.listChannels({ includeInactive: true });
-      const have = new Set(existing.map((c) => c.playUrl));
-      const missing = DEFAULT_CHANNELS.filter((c) => !have.has(c.playUrl));
-      const added = await store.bulkCreateChannels(missing);
-      return { ok: true, output: added ? `✓ ${added} chaîne(s) du catalogue par défaut ajoutée(s).` : 'Catalogue déjà complet.' };
-    }
-    return { ok: false, output: 'Usage : catalog sync' };
-  }
-  if (cmd === 'requests' || cmd === 'demandes') {
-    const sub = (rest[0] || 'list').toLowerCase();
-    if (sub === 'list' || sub === 'ls') {
-      const f = (rest[1] || '').toLowerCase();
-      const all = await store.listChannelRequests();
-      const items = f ? all.filter((r) => String(r.status || 'pending').toLowerCase() === f) : all;
-      if (!items.length) return { ok: true, output: 'Aucune demande.' };
-      return { ok: true, output: items.slice(0, 100).map((r) => `${r.id}  [${r.status || 'pending'}]  ${r.channel_name || '—'}${r.requested_url ? '  ' + r.requested_url : ''}${r.requester_id ? '  (par ' + String(r.requester_id).slice(0, 8) + ')' : ''}`).join('\n') };
-    }
-    if (sub === 'approve' || sub === 'accept') {
-      const id = rest[1] || '';
-      if (!id) return { ok: false, output: 'Usage : requests approve <id> [url]' };
-      const all = await store.listChannelRequests();
-      const target = all.find((r) => r.id === id || r.id.startsWith(id));
-      if (!target) return { ok: false, output: `Demande introuvable : ${id}` };
-      const url = rest[2] || target.requested_url || null;
-      if (url) assertPublicHost(url);
-      const r = await store.setChannelRequestStatus(target.id, 'approved', url ? { url } : {});
-      return { ok: true, output: `✓ Demande approuvée : ${r.channel_name || r.id}${url ? ' → ' + url : ''}` };
-    }
-    if (sub === 'reject' || sub === 'refuse') {
-      const id = rest[1] || '';
-      if (!id) return { ok: false, output: 'Usage : requests reject <id>' };
-      const all = await store.listChannelRequests();
-      const target = all.find((r) => r.id === id || r.id.startsWith(id));
-      if (!target) return { ok: false, output: `Demande introuvable : ${id}` };
-      await store.setChannelRequestStatus(target.id, 'rejected', {});
-      return { ok: true, output: `✓ Demande refusée : ${target.channel_name || target.id}` };
-    }
-    return { ok: false, output: 'Usage : requests list [statut] | requests approve <id> [url] | requests reject <id>' };
-  }
-  if (cmd === 'broadcast' || cmd === 'annonce') {
-    const title = rest[0] || ''; const body = rest.slice(1).join(' ');
-    if (!title || !body) return { ok: false, output: 'Usage : broadcast "Titre" "Message"' };
-    const id = await store.createBroadcast({ title, body, authorId: ctx.uid });
-    return { ok: true, output: `✓ Annonce diffusée à tous les clients : « ${title} » (${id})` };
-  }
-  if (cmd === 'settings' || cmd === 'config') {
-    const sub = (rest[0] || 'show').toLowerCase();
-    if (sub === 'show' || sub === 'get') {
-      const st = await store.getSettings();
-      return { ok: true, output: Object.entries(st).map(([k, v]) => `${k} = ${typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v)}`).join('\n') };
-    }
-    if (sub === 'set') {
-      const k = rest[1] || ''; const v = String(rest[2] ?? '').toLowerCase();
-      if (!['maintenance', 'signupOpen', 'broadcastBanner'].includes(k)) return { ok: false, output: 'Clés : maintenance | signupOpen | broadcastBanner' };
-      if (!['on', 'off', 'true', 'false', '1', '0'].includes(v)) return { ok: false, output: 'Valeur : on | off' };
-      const next = await store.setSettings({ [k]: v === 'on' || v === 'true' || v === '1' });
-      return { ok: true, output: `✓ ${k} = ${next[k] ? 'on' : 'off'}` };
-    }
-    return { ok: false, output: 'Usage : settings show | settings set <clé> <on|off>' };
-  }
-  if (cmd === 'vod') {
-    const sub = (rest[0] || 'list').toLowerCase();
-    if (sub === 'list' || sub === 'ls') {
-      const cat = rest.slice(1).join(' ');
-      const items = await store.listVod({ includeInactive: true, category: cat || undefined });
-      return { ok: true, output: items.length ? items.map((v) => `${v.active === false ? '○' : '●'}  [${v.category}]  ${v.title}${v.year ? ' (' + v.year + ')' : ''}  —  ${v.archiveId}`).join('\n') : 'Aucune œuvre.' };
-    }
-    return { ok: false, output: 'Usage : vod list [catégorie]' };
-  }
-  if (cmd === 'music' || cmd === 'musique') {
-    const items = await store.listMusic({ includeInactive: true });
-    return { ok: true, output: items.length ? items.map((m) => `${m.active === false ? '○' : '●'}  [${m.category}]  ${m.title}${m.artist ? ' — ' + m.artist : ''}  (${m.archiveId})`).join('\n') : 'Aucun album.' };
-  }
-  if (cmd === 'users' || cmd === 'clients') {
-    const users = await store.listUsers();
-    return { ok: true, output: users.length ? users.slice(0, 100).map((u) => `${String(u.id).slice(0, 8)}  ${[u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || '—'}  (${u.conversations ?? 0} conv.)`).join('\n') + (users.length > 100 ? `\n… ${users.length - 100} de plus` : '') : 'Aucun client.' };
-  }
-  if (cmd === 'history') {
-    const hist = await store.docList('admin_cmd');
-    hist.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    return { ok: true, output: hist.slice(0, 25).reverse().map((h) => `${h.at || ''}  ${h.cmd}`).join('\n') || 'Aucun historique.' };
-  }
-  if (cmd === 'inbox') {
-    if ((rest[0] || '').toLowerCase() === 'clear') {
-      const docs = await store.docList('agent_inbox');
-      for (const d of docs) await store.docDelete('agent_inbox', d.id);
-      return { ok: true, output: `✓ Boîte agent vidée (${docs.length}).` };
-    }
-    const docs = await store.docList('agent_inbox');
-    docs.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-    return { ok: true, output: docs.length ? docs.slice(-30).map((d) => `${d.at || ''}  Vous : ${d.message}\n${d.reply ? '         Agent : ' + String(d.reply).split('\n').join('\n                 ') : ''}`).join('\n') : 'Aucun message à l\'agent.' };
-  }
-  // « agent <message> » ou texte libre en langage naturel → moteur d'agent (outils réels)
-  const message = (cmd === 'agent' ? rest.join(' ') : raw).trim();
-  const handled = await runAgentSafe(store, ctx, message);
-  if (handled) return handled;
-  // Aucune intention reconnue : boîte aux lettres + modèle externe si configuré.
-  let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
-  const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
-  const reply = (await agentModelReply(enhancePrompt(message), context)) || agentLocalReply(message);
-  await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply, at: new Date().toISOString(), uid: ctx.uid || null });
-  return { ok: true, output: reply };
-}
-
-/** Prompt modèle enrichi : l'agent doit pouvoir proposer des actions réelles. */
-function enhancePrompt(message) {
-  return message + '\n\n(Contexte : tu es dans le terminal super-admin OMNIX ; tu peux répondre, et indiquer une commande concrète quand une action est utile.)';
-}
-
 /** Appelle le moteur d'agent en lui fournissant les aides du routeur. */
 async function runAgentSafe(store, ctx, message) {
   try {
@@ -724,8 +487,10 @@ async function adminRoute(method, path, ctx) {
   const store = await getStore();
   const sub = (path.replace(/^\/(api|omnix)\/admin/, '').replace(/\/+$/, '') || '/');
   const ADMIN_IDS = (process.env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  // Mode démo (ADMIN_USER_IDS vide) = ouvert ; sinon l'uid doit figurer dans la liste.
-  const isAdmin = ADMIN_IDS.length === 0 || ADMIN_IDS.includes(ctx.uid);
+  // Fail closed : aucune identité n'est super-admin tant que la liste n'est
+  // pas explicitement configurée. Évite qu'un déploiement oublié en mode démo
+  // donne l'accès à la console d'administration à tous les comptes connectés.
+  const isAdmin = ADMIN_IDS.length > 0 && !!ctx.uid && ADMIN_IDS.includes(ctx.uid);
 
   // Soumission d'une demande de chaîne : ouvert à tout utilisateur connecté
   if (sub === '/channel-requests' && method === 'POST') {
@@ -736,21 +501,45 @@ async function adminRoute(method, path, ctx) {
   }
 
   if (!isAdmin) throw new ApiError(403, 'Accès super-admin refusé');
+  if (sub === '/access' && method === 'GET') return { isAdmin: true };
+  if (sub === '/plans' && method === 'GET') return (await store.docGet('site_config', 'plans')) || { items: [] };
+  if (sub === '/plans' && method === 'PUT') {
+    const b = await json(ctx);
+    const allowed = new Set(['challenger', 'challenger-plus', 'challenger-ultra']);
+    if (!Array.isArray(b.items) || b.items.length !== allowed.size || b.items.some((p) => !allowed.has(String(p?.id)))) {
+      throw new ApiError(400, 'Catalogue de formules invalide');
+    }
+    const items = b.items.map((p) => ({
+      id: String(p.id),
+      name: String(p.name || '').trim().slice(0, 48),
+      featured: !!p.featured,
+      active: !!p.active,
+      description: String(p.description || '').trim().slice(0, 180),
+      services: Array.isArray(p.services) ? p.services.slice(0, 20).map((s) => String(s).trim().slice(0, 80)).filter(Boolean) : [],
+      priceLabel: String(p.priceLabel || 'Tarifs à venir').trim().slice(0, 48),
+    }));
+    if (items.some((p) => !p.name || p.services.length === 0)) throw new ApiError(400, 'Chaque formule doit avoir un nom et au moins un service');
+    await store.docPut('site_config', 'plans', { items, updatedAt: new Date().toISOString(), updatedBy: ctx.uid });
+    return { items };
+  }
 
   // --- Console CMD super-admin -------------------------------------------------
   if (sub === '/cmd' && method === 'POST') {
     const b = await json(ctx);
-    const line = String(b.cmd ?? b.command ?? b.message ?? '').slice(0, 8000);
-    // Garde-fou : le terminal CMD ne doit jamais divulguer les secrets de configuration.
-    // On n'examine que le PREMIER mot (le verbe) pour ne pas bloquer une chaîne nommée
-    // « Keys » ou « Env » saisie comme argument d'une commande légitime.
-    const verb = String(cmdTokens(line)[0] || '').toLowerCase();
-    if (/^(env|printenv|export|setenv|getenv|process\.env|secrets?|keys?|vars?)$/.test(verb)) {
-      return { ok: false, output: 'Refusé : le terminal CMD ne divulgue pas les variables d’environnement ni les secrets.' };
+    const message = String(b.message ?? b.cmd ?? b.command ?? '').slice(0, 8000).trim();
+    if (!message) return { ok: true, output: 'Écris ta demande en langage naturel pour continuer.' };
+    // La zone CMD est un assistant graphique : le texte passe par l’agent,
+    // jamais par l’interpréteur de commandes CLI.
+    let res = await runAgentSafe(store, ctx, message);
+    if (!res) {
+      let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
+      const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
+      const output = (await agentModelReply(enhancePrompt(message), context)) || agentLocalReply(message);
+      res = { ok: true, output };
+      try { await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply: output, at: new Date().toISOString(), uid: ctx.uid || null }); } catch {}
     }
-    const res = await runAdminCmd(store, ctx, line);
     try {
-      if (line.trim()) await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: line.trim().slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });
+      await store.docPut('admin_cmd', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { cmd: message.slice(0, 2000), ok: !!res.ok, at: new Date().toISOString(), uid: ctx.uid || null });
     } catch {}
     return res;
   }
@@ -1030,6 +819,10 @@ export async function routeApi(method, path, ctx) {
     const store = await getStore();
     const r = await runPublicAgent(store, msg);
     return r ? { ok: r.ok !== false, reply: r.output } : { ok: true, reply: null };
+  }
+  if (path === '/omnix/plans' && method === 'GET') {
+    const cfg = await (await getStore()).docGet('site_config', 'plans');
+    return { items: Array.isArray(cfg?.items) ? cfg.items : [] };
   }
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
