@@ -419,13 +419,17 @@ export const DEFAULT_CHANNELS = [
   // Diffusions officielles gratuites publiées par les diffuseurs sur leurs chaînes YouTube.
   { name: 'Channels Television (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/live/W8nThq62Vb4', logo: '', sort: 344 },
   { name: 'NTA Live (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UCaiRlJZKn0bMRNutRWArrrg/live', logo: '', sort: 345 },
+  { name: 'TVC News Live (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UCgp4A6I8LCWrhUzn-5SbKvA/live', logo: '', sort: 346 },
+  { name: 'Arise News Live (Nigeria)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UCyEJX-kSj0kOOCS7Qlq2G7g/live', logo: '', sort: 347 },
+  { name: 'JoyNews Live (Ghana)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UChd1DEecCRlxaa0-hvPACCw/live', logo: '', sort: 348 },
+  { name: 'KTN News Live (Kenya)', group: 'Afrique', playUrl: 'https://www.youtube.com/channel/UCKVsdeoHExltrWMuK0hOWmg/live', logo: '', sort: 349 },
 ];
 
 // --- Migration du catalogue déjà semé -----------------------------------------
 // Les URL des flux publics changent (ou meurent). Pour les bases déjà amorcées,
 // on applique une fois par version les remplacements ci-dessous (clé
 // `settings.catalog_version`). Incrémenter CATALOG_VERSION à chaque correction.
-export const CATALOG_VERSION = 11;
+export const CATALOG_VERSION = 12;
 // Renommages à appliquer (une fois par version) sur les chaînes déjà en base,
 // identifiées par leur playUrl (idempotent).
 export const CATALOG_RENAMES = [
