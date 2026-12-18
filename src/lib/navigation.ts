@@ -23,6 +23,7 @@ export const NAV_GROUPS: NavigationGroup[] = [
       { href: '/vod', label: 'Films, séries & anime', icon: 'play' },
       { href: '/music', label: 'Musique & audio', icon: 'music' },
       { href: '/news', label: 'Actualités', icon: 'news' },
+      { href: '/games', label: 'Jeux', icon: 'game' },
     ],
   },
   {
@@ -30,7 +31,7 @@ export const NAV_GROUPS: NavigationGroup[] = [
     items: [
       { href: '/create', label: 'Créer une publication', icon: 'plus' },
       { href: '/market', label: 'Marketplace', icon: 'store' },
-      { href: '/communities', label: 'Jeux & communautés', icon: 'game' },
+      { href: '/communities', label: 'Communautés', icon: 'users' },
       { href: '/files', label: 'Stockage personnel', icon: 'folder' },
       { href: '/ai', label: 'OMNIX IA', icon: 'spark' },
     ],
