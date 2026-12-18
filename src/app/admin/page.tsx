@@ -306,6 +306,30 @@ export default function Admin() {
               ))}
             </section>
 
+            <section className="card" style={{padding:18,marginTop:16}}>
+              <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+                <div><h2 style={{margin:'0 0 4px',fontSize:16}}>Santé & supervision des comptes et contenus</h2><p className="muted" style={{margin:0,fontSize:12}}>Les chaînes sont sondées depuis le serveur. Les chiffres VOD décrivent le catalogue : ils ne garantissent pas la disponibilité de chaque média tiers.</p></div>
+                <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}>{checking?'Scan TV en cours…':'Scanner toutes les chaînes TV'}</button>
+              </div>
+              {chErr && <p className="err" role="alert">{chErr}</p>}
+              <div className="acgrid" style={{marginTop:12}}>
+                {[
+                  ['TV · fonctionne',chs.filter(c=>hStatus(c)==='working').length],['TV · en erreur',chs.filter(c=>hStatus(c)==='broken').length],['TV · à vérifier',chs.filter(c=>hStatus(c)==='unknown').length],
+                  ['Comptes suspendus',users.filter(u=>u.suspended).length],['Appareils actifs signalés',users.reduce((n,u)=>n+(u.activeDevices||0),0)],
+                  ['VOD active',vods.filter(v=>v.active!==false).length],['Films',vods.filter(v=>v.kind==='movie').length],['Séries',vods.filter(v=>v.kind==='series').length],['Anime',vods.filter(v=>/anime/i.test(`${v.category} ${v.kind} ${v.title}`)).length],
+                ].map(([label,value])=><div className="kpi" key={String(label)}><span className="muted">{label}</span><b style={{display:'block',fontSize:24,marginTop:6}}>{value}</b></div>)}
+              </div>
+              <div style={{display:'grid',gap:5,marginTop:12,maxHeight:300,overflowY:'auto'}}>
+                {chs.slice(0,150).map(c=><div key={c.id} style={{display:'grid',gridTemplateColumns:'minmax(100px,1fr) auto minmax(100px,1fr)',gap:8,padding:'6px 0',borderTop:'1px solid var(--line)',fontSize:12}}><b>{c.name}</b><HealthBadge s={hStatus(c)}/><span className="muted">{c.checkedAt?`Testée ${new Date(c.checkedAt).toLocaleString()}`:'Pas encore testée'}{c.lastError?` · ${c.lastError}`:''}</span></div>)}
+                {!chs.length && <p className="muted">Aucune chaîne disponible dans les données admin.</p>}
+              </div>
+              <h3 style={{fontSize:14,margin:'18px 0 6px'}}>État des comptes utilisateurs</h3>
+              <div style={{display:'grid',gap:4,maxHeight:220,overflowY:'auto'}}>{users.slice(0,40).map(u=><button key={u.id} className="btn ghost" onClick={()=>{setTab('clients');void openUserDetail(u.id)}} style={{display:'flex',justifyContent:'space-between',gap:8,textAlign:'left',fontSize:12}}><span>{nameOf(u)} · {shortId(u.id)}</span><span>{u.suspended?'Suspendu':'Accès non suspendu'} · {u.activeDevices||0} appareil(s) actif(s)</span></button>)}{!users.length&&<p className="muted">Aucun compte recensé.</p>}</div>
+              <h3 style={{fontSize:14,margin:'18px 0 6px'}}>Catalogue vidéo — état de publication, pas une sonde de lecture</h3>
+              <div style={{display:'grid',gap:4,maxHeight:180,overflowY:'auto'}}>{vods.slice(0,40).map(v=><div key={v.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderTop:'1px solid var(--line)',fontSize:12}}><span>{v.title} · {v.category} · {v.kind}</span><span>{v.active===false?'Désactivé':'Publié'}</span></div>)}{!vods.length&&<p className="muted">Aucun titre dans le catalogue.</p>}</div>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}><button className="btn ghost" onClick={()=>setTab('clients')}>Examiner les comptes ({users.length})</button><button className="btn ghost" onClick={()=>setTab('vod')}>Ouvrir le catalogue films / séries / anime ({vods.length})</button></div>
+            </section>
+
             <div className="ac2">
               <section className="card" style={{ padding: 18 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>

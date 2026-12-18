@@ -5,12 +5,21 @@ import { api } from '@/lib/api';
 import { E } from '@/lib/endpoints';
 import { useRequireAuth } from '@/lib/auth';
 
-type Game = { id: string; name: string; category: 'Enfants' | 'Aventure' | 'Action & stratégie'; age: string; description: string; icon: string; mode: 'memory' | 'mission' | 'adventure' | 'news' };
+type Game = { id: string; name: string; category: 'Enfants' | 'Aventure' | 'Action & stratégie'; age: string; description: string; icon: string; mode: 'memory' | 'mission' | 'adventure' | 'news' | 'logic' };
+type LogicQuestion = { q: string; answers: string[]; correct: number; explain: string };
+const LOGIC_QUESTIONS: LogicQuestion[] = [
+  { q: 'Quelle valeur complète la suite : 2, 4, 8, 16, … ?', answers: ['18','24','32','36'], correct: 2, explain: 'Chaque nombre est multiplié par deux.' },
+  { q: 'Tu as 3 paniers avec 4 mangues chacun. Combien de mangues ?', answers: ['7','12','14','16'], correct: 1, explain: '3 groupes de 4 font 12.' },
+  { q: 'Quel mot ne désigne pas un animal ?', answers: ['Python','Pangolin','Baobab','Calao'], correct: 2, explain: 'Le baobab est un arbre.' },
+  { q: 'Un trajet commence à 9 h et dure 2 heures. À quelle heure arrive-t-on ?', answers: ['10 h','11 h','12 h','13 h'], correct: 1, explain: '9 h + 2 heures = 11 h.' },
+  { q: 'Quel nombre est pair ?', answers: ['13','17','21','28'], correct: 3, explain: '28 est divisible par deux.' },
+];
 const GAMES: Game[] = [
   { id: 'memory', name: 'Mémo jungle', category: 'Enfants', age: 'Tout âge', description: 'Retrouve les paires d’animaux et entraîne ta mémoire.', icon: '🦁', mode: 'memory' },
   { id: 'adventure', name: 'La piste du Mont Cameroun', category: 'Aventure', age: 'Tout âge', description: 'Choisis ton chemin, trouve de l’eau et atteins le sommet.', icon: '🌋', mode: 'adventure' },
   { id: 'mission', name: 'Mission : zone sûre', category: 'Action & stratégie', age: '18+', description: 'Guide ton équipe jusqu’au point d’extraction sur une carte tactique. Combat abstrait, sans images violentes.', icon: '🧭', mode: 'mission' },
   { id: 'news-quiz', name: 'Le Défi de l’info', category: 'Aventure', age: 'Tout âge', description: 'Un quiz renouvelé avec les titres et les sources des actualités réelles disponibles sur OMNIX.', icon: '📰', mode: 'news' },
+  { id: 'logic-quiz', name: 'Défi logique', category: 'Enfants', age: 'Tout âge', description: 'Cinq petites énigmes de calcul, de suites et d’observation, avec explications.', icon: '🧠', mode: 'logic' },
 ];
 const EMOJIS = ['🐘', '🦒', '🦁', '🐒', '🦓', '🦜'];
 const WALLS = new Set([6, 8, 11, 13, 17]);
@@ -32,13 +41,16 @@ export default function Games() {
   const [quizAnswer, setQuizAnswer] = useState('');
   const [quizError, setQuizError] = useState('');
   const [quizLoading, setQuizLoading] = useState(false);
+  const [logicRound, setLogicRound] = useState(0);
+  const [logicScore, setLogicScore] = useState(0);
+  const [logicChoice, setLogicChoice] = useState<number | null>(null);
   const shown = useMemo(() => filter === 'Tout' ? GAMES : GAMES.filter((g) => g.category === filter), [filter]);
   if (!user) return null;
 
   const play = (g: Game) => {
     if (g.age === '18+' && !window.confirm('Ce jeu est réservé aux personnes de 18 ans et plus. Confirmez-vous avoir 18 ans ou plus ?')) return;
     setGame(g); setCards(startMemory()); setFirst(null); setMoves(0); setMission(0); setStep(0);
-    setMessage('Le sentier est devant toi. Prends une gourde ou suis les traces vers la forêt.');
+    setMessage('Le sentier est devant toi. Prends une gourde ou suis les traces vers la forêt.'); setLogicRound(0); setLogicScore(0); setLogicChoice(null);
   };
   const flip = (index: number) => {
     if (first === null) {
@@ -84,6 +96,14 @@ export default function Games() {
       {game.mode === 'memory' && <><p className="muted">Coups : {moves} · Paires trouvées : {cards.filter((c) => c.done).length / 2} sur 6</p><div className="memory-grid">{cards.map((c, i) => <button key={c.id} className={`memory-card ${c.open || c.done ? 'revealed' : ''}`} onClick={() => !c.open && !c.done && flip(i)} aria-label={c.open || c.done ? c.value : 'Carte cachée'}>{c.open || c.done ? c.value : '✦'}</button>)}</div>{cards.every((c) => c.done) && <p className="games-success">Bravo ! Tu as trouvé toutes les paires en {moves} coups.</p>}<button className="btn ghost" onClick={() => { setCards(startMemory()); setFirst(null); setMoves(0); }}>Recommencer</button></>}
       {game.mode === 'mission' && <><p className="muted">Déplace le guide jusqu’au point d’extraction. Les cases sombres sont infranchissables.</p><div className="mission-grid">{Array.from({ length: 25 }, (_, i) => <button key={i} disabled={WALLS.has(i) || i === mission || i === 24} className={`mission-cell ${WALLS.has(i) ? 'wall' : ''} ${i === mission ? 'player' : ''} ${i === 24 ? 'goal' : ''}`} onClick={() => move(i)} aria-label={i === mission ? 'Votre équipe' : i === 24 ? 'Extraction' : WALLS.has(i) ? 'Obstacle' : `Case ${i + 1}`}>{i === mission ? '🧭' : i === 24 ? '🚩' : WALLS.has(i) ? '▪' : ''}</button>)}</div><div className="mission-controls"><button className="btn ghost" onClick={() => move(mission - 5)}>↑</button><button className="btn ghost" onClick={() => move(mission - 1)}>←</button><button className="btn ghost" onClick={() => move(mission + 1)}>→</button><button className="btn ghost" onClick={() => move(mission + 5)}>↓</button></div>{mission === 24 && <p className="games-success">Extraction réussie. Mission accomplie !</p>}<button className="btn ghost" onClick={() => setMission(0)}>Recommencer</button></>}
       {game.mode === 'adventure' && <div className="adventure-box"><div className="adventure-scene">{step === 0 ? '🌳 🥾 🌋' : step === 1 ? '💧 🪨 🌿' : step === 2 ? '🌫️ 🧗 ⛰️' : '🏆 🌄 🎉'}</div><p>{message}</p>{step < 3 && <div className="row"><button className="btn" onClick={() => choose(0)}>{step === 0 ? 'Remplir ma gourde' : 'Suivre le sentier balisé'}</button><button className="btn ghost" onClick={() => choose(1)}>{step === 0 ? 'Explorer la forêt' : 'Faire une pause au refuge'}</button></div>}<button className="btn ghost" onClick={() => { setStep(0); setMessage('Le sentier est devant toi. Prends une gourde ou suis les traces vers la forêt.'); }}>Recommencer</button></div>}
+      {game.mode === 'logic' && <div className="adventure-box">
+        {logicRound < LOGIC_QUESTIONS.length ? <>
+          <span className="games-tag">Question {logicRound + 1} sur {LOGIC_QUESTIONS.length} · Score {logicScore}</span>
+          <h3>{LOGIC_QUESTIONS[logicRound].q}</h3>
+          <div className="row" style={{flexWrap:'wrap'}}>{LOGIC_QUESTIONS[logicRound].answers.map((answer,index)=><button key={answer} className="btn ghost" disabled={logicChoice!==null} onClick={()=>{setLogicChoice(index);if(index===LOGIC_QUESTIONS[logicRound].correct)setLogicScore(s=>s+1)}}>{answer}</button>)}</div>
+          {logicChoice!==null && <><p className={logicChoice===LOGIC_QUESTIONS[logicRound].correct?'games-success':'err'}>{logicChoice===LOGIC_QUESTIONS[logicRound].correct?'Bonne réponse !':'Essaie la suivante.'} {LOGIC_QUESTIONS[logicRound].explain}</p><button className="btn" onClick={()=>{setLogicRound(r=>r+1);setLogicChoice(null)}}>Continuer</button></>}
+        </> : <><h3>Défi terminé !</h3><p className="games-success">Ton score : {logicScore} / {LOGIC_QUESTIONS.length}</p><button className="btn" onClick={()=>{setLogicRound(0);setLogicScore(0);setLogicChoice(null)}}>Rejouer</button></>}
+      </div>}
       {game.mode === 'news' && <div className="adventure-box">
         <p className="muted">Quiz fondé sur les actualités réelles d’OMNIX. La source reste affichée après ta réponse.</p>
         {quizLoading && <p className="muted">Chargement des nouvelles…</p>}
