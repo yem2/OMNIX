@@ -9,6 +9,7 @@ import { api, fullName, list, media } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { E } from '@/lib/endpoints';
+import { prepareProfileImage } from '@/lib/image-upload';
 import type { Post, User } from '@/lib/types';
 import type { PublicProfile } from '@/lib/public-profile';
 
@@ -28,13 +29,14 @@ export default function Profile({ initialProfile }: { initialProfile: PublicProf
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file || !uid || !mine) return;
     setPhotoError('');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setPhotoError('Choisis une image JPG, PNG ou WebP.'); return; }
-    if (file.size > 5 * 1024 * 1024) { setPhotoError('L’image ne doit pas dépasser 5 Mo.'); return; }
+    if (!file.type.startsWith('image/')) { setPhotoError('Choisis un fichier image JPG, PNG ou WebP.'); return; }
+    if (file.size > 20 * 1024 * 1024) { setPhotoError('La photo d’origine ne doit pas dépasser 20 Mo.'); return; }
     const preview = URL.createObjectURL(file);
     if (kind === 'avatar') setAvatarPreview(preview); else setCoverPreview(preview);
     setPhotoBusy(true);
     try {
-      const form = new FormData(); form.append('file', file, file.name);
+      const upload = await prepareProfileImage(file, kind);
+      const form = new FormData(); form.append('file', upload, upload.name);
       await api(kind === 'avatar' ? E.avatar : E.cover, { body: form });
       const fresh = await api<User>(E.user(uid));
       setU(fresh); setFol(!!(fresh.followedByMe ?? fresh.isFollowing));
