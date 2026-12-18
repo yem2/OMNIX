@@ -641,7 +641,6 @@ export default function Admin() {
                     La catégorie <b>Classiques 18+</b> est masquée côté utilisateur jusqu’à confirmation d’âge (stockée dans le navigateur).
                     Les séries exposent automatiquement la liste de leurs épisodes lisibles.
                   </p>
-                  <a className="btn ghost" href="/vod" target="_blank" rel="noopener" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>Ouvrir la page VOD ↗</a>
                 </div>
               </div>
               <div style={{ overflowX: 'auto', marginTop: 16 }}>
