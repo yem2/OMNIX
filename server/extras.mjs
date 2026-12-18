@@ -252,9 +252,9 @@ export async function communityRoute(method, path, ctx) {
     });
     return { ...doc, membersCount: 1, joined: true };
   }
-  const cm = sub.match(/^\/items\/([^/]+)(\/join|\/posts)?(?:\/([^/]+))?$/);
+  const cm = sub.match(/^\/items\/([^/]+)(\/join|\/posts)?(?:\/([^/]+))?(?:\/(vote|rsvp))?$/);
   if (cm) {
-    const id = cm[1]; const action = cm[2] || ''; const subId = cm[3] || '';
+    const id = cm[1]; const action = cm[2] || ''; const subId = cm[3] || ''; const postAction = cm[4] || '';
     const cur = await store.docGet('community', id);
     if (!cur) throw new ApiError(404, 'Communauté introuvable');
     if (!action && method === 'GET') return { ...cur, membersCount: (cur.members || []).length, joined: (cur.members || []).includes(uid) };
@@ -272,14 +272,49 @@ export async function communityRoute(method, path, ctx) {
     }
     if (action === '/posts') {
       const posts = Array.isArray(cur.posts) ? cur.posts : [];
-      if (!subId && method === 'GET') return { items: posts };
+      const viewPost = (post) => {
+        if (post.kind === 'poll') {
+          const counts = (post.options || []).map((option, index) => ({ index, label: option, votes: Object.values(post.votes || {}).filter((vote) => vote === index).length }));
+          return { ...post, votes: undefined, voteCounts: counts, myVote: post.votes?.[uid] ?? null };
+        }
+        if (post.kind === 'event') { const rsvps = post.rsvps || []; return { ...post, rsvps: undefined, rsvpCount: rsvps.length, attending: rsvps.includes(uid) }; }
+        return post;
+      };
+      if (!subId && method === 'GET') return { items: posts.map(viewPost) };
       if (!subId && method === 'POST') {
         const b = await readJson(ctx);
-        const content = str(b.content, 2000); if (!content) throw new ApiError(400, 'Message requis');
         if (!(cur.members || []).includes(uid)) throw new ApiError(403, 'Rejoignez la communauté pour publier');
-        const post = { id: crypto.randomUUID(), authorId: uid, authorName: str(ctx.name || 'Membre', 120), content, createdAt: nowIso() };
+        const kind = ['poll', 'event'].includes(b.kind) ? b.kind : 'post';
+        const content = str(b.content, 2000);
+        const title = str(b.title, 140);
+        if (kind === 'post' && !content) throw new ApiError(400, 'Message requis');
+        if (kind === 'poll' && (!title || !Array.isArray(b.options) || b.options.map((x) => str(x, 100)).filter(Boolean).length < 2)) throw new ApiError(400, 'Un sondage nécessite une question et au moins deux choix');
+        if (kind === 'event' && (!title || !b.startsAt || !Number.isFinite(Date.parse(b.startsAt)))) throw new ApiError(400, 'Un événement nécessite un titre et une date valides');
+        const post = { id: crypto.randomUUID(), kind, authorId: uid, authorName: str(ctx.name || 'Membre', 120), content, createdAt: nowIso() };
+        if (kind === 'poll') { post.title = title; post.options = b.options.map((x) => str(x, 100)).filter(Boolean).slice(0, 8); post.votes = {}; }
+        if (kind === 'event') { post.title = title; post.startsAt = new Date(b.startsAt).toISOString(); post.location = str(b.location, 160) || null; post.rsvps = []; }
         const doc = await store.docPut('community', id, { posts: [post, ...posts].slice(0, 200) });
-        return { items: doc.posts };
+        return { items: doc.posts.map(viewPost) };
+      }
+      if (subId && postAction === 'vote' && method === 'POST') {
+        const target = posts.find((p) => p.id === subId);
+        if (!target || target.kind !== 'poll') throw new ApiError(404, 'Sondage introuvable');
+        if (!(cur.members || []).includes(uid)) throw new ApiError(403, 'Rejoignez la communauté pour voter');
+        const b = await readJson(ctx); const option = Number(b.option);
+        if (!Number.isInteger(option) || option < 0 || option >= target.options.length) throw new ApiError(400, 'Choix invalide');
+        const updated = { ...target, votes: { ...(target.votes || {}), [uid]: option } };
+        const doc = await store.docPut('community', id, { posts: posts.map((p) => p.id === subId ? updated : p) });
+        return { item: viewPost(doc.posts.find((p) => p.id === subId)) };
+      }
+      if (subId && postAction === 'rsvp' && method === 'POST') {
+        const target = posts.find((p) => p.id === subId);
+        if (!target || target.kind !== 'event') throw new ApiError(404, 'Événement introuvable');
+        if (!(cur.members || []).includes(uid)) throw new ApiError(403, 'Rejoignez la communauté pour répondre');
+        const b = await readJson(ctx); const attending = b.attending !== false;
+        const rsvps = new Set(target.rsvps || []); attending ? rsvps.add(uid) : rsvps.delete(uid);
+        const updated = { ...target, rsvps: [...rsvps] };
+        const doc = await store.docPut('community', id, { posts: posts.map((p) => p.id === subId ? updated : p) });
+        return { item: { ...doc.posts.find((p) => p.id === subId), rsvpCount: rsvps.size, attending: rsvps.has(uid), rsvps: undefined } };
       }
       // Suppression d'un message : auteur du message ou créateur de la communauté.
       if (subId && method === 'DELETE') {

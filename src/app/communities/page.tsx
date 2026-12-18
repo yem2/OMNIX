@@ -7,7 +7,7 @@ import { E } from '@/lib/endpoints';
 import { reportItem } from '@/components/report';
 
 type Cm = { id: string; name: string; description?: string | null; theme?: string; membersCount?: number; joined?: boolean; creatorId?: string; posts?: Post[] };
-type Post = { id: string; authorId?: string; authorName: string; content: string; createdAt: string };
+type Post = { id: string; kind?: 'post' | 'poll' | 'event'; authorId?: string; authorName: string; content: string; createdAt: string; title?: string; options?: string[]; voteCounts?: { index: number; label: string; votes: number }[]; myVote?: number | null; startsAt?: string; location?: string | null; rsvpCount?: number; attending?: boolean };
 
 export default function Communities() {
   const { user } = useRequireAuth();
@@ -18,6 +18,9 @@ export default function Communities() {
   const [open, setOpen] = useState<Cm | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [msg, setMsg] = useState('');
+  const [composerKind, setComposerKind] = useState<'post' | 'poll' | 'event'>('post');
+  const [pollChoices, setPollChoices] = useState(['', '']);
+  const [eventDate, setEventDate] = useState(''); const [eventLocation, setEventLocation] = useState(''); const [eventDetails, setEventDetails] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -45,9 +48,27 @@ export default function Communities() {
     try { const r = await api<any>(E.communityPosts(c.id)); setPosts(Array.isArray(r?.items) ? r.items : []); } catch { /* pas rejoint : lecture seule échouera */ }
   };
   const post = async () => {
-    if (!open || !msg.trim()) return;
-    try { const r = await api<any>(E.communityPosts(open.id), { method: 'POST', body: { content: msg } }); setPosts(Array.isArray(r?.items) ? r.items : []); setMsg(''); }
-    catch (e: any) { setErr(e.message); }
+    if (!open) return;
+    const title = msg.trim();
+    if (composerKind === 'post' && !title) return;
+    if (composerKind === 'poll' && (!title || pollChoices.map((v) => v.trim()).filter(Boolean).length < 2)) { setErr('Ajoute une question et au moins deux choix au sondage.'); return; }
+    if (composerKind === 'event' && (!title || !eventDate)) { setErr('Ajoute un titre et une date pour l’événement.'); return; }
+    setBusy(true); setErr('');
+    try {
+      const body = composerKind === 'post' ? { content: title } : composerKind === 'poll'
+        ? { kind: 'poll', title, options: pollChoices.map((v) => v.trim()).filter(Boolean) }
+        : { kind: 'event', title, content: eventDetails.trim(), startsAt: new Date(eventDate).toISOString(), location: eventLocation.trim() || null };
+      const r = await api<any>(E.communityPosts(open.id), { method: 'POST', body });
+      setPosts(Array.isArray(r?.items) ? r.items : []); setMsg(''); setPollChoices(['', '']); setEventDate(''); setEventLocation(''); setEventDetails(''); setComposerKind('post');
+    } catch (e: any) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+  const updateCommunityPost = async (p: Post, endpoint: 'vote' | 'rsvp', body: any) => {
+    if (!open) return;
+    try {
+      const result = await api<any>(`communities/items/${open.id}/posts/${p.id}/${endpoint}`, { method: 'POST', body });
+      if (result?.item) setPosts((current) => current.map((item) => item.id === p.id ? { ...item, ...result.item } : item));
+    } catch (e: any) { setErr(e.message || 'Action impossible pour le moment.'); }
   };
   const deletePost = async (p: Post) => {
     if (!open || !window.confirm('Supprimer ce message ?')) return;
@@ -67,8 +88,13 @@ export default function Communities() {
       </div>
       {open.joined && (
         <div className="card" style={{ marginBottom: 12 }}>
-          <input placeholder="Écrire un message dans la communauté…" value={msg} onChange={(e) => setMsg(e.target.value)} />
-          <button className="btn" disabled={!msg.trim()} onClick={post}><Icon n="send" size={16} /> Publier</button>
+          <div className="row" role="group" aria-label="Type de publication">
+            {([['post', 'Message'], ['poll', 'Sondage'], ['event', 'Événement']] as const).map(([kind, label]) => <button key={kind} className={'btn ' + (composerKind === kind ? '' : 'ghost')} onClick={() => setComposerKind(kind)}>{label}</button>)}
+          </div>
+          <input placeholder={composerKind === 'post' ? 'Écrire un message…' : composerKind === 'poll' ? 'Question du sondage' : 'Titre de l’événement'} value={msg} onChange={(e) => setMsg(e.target.value)} />
+          {composerKind === 'poll' && <div style={{ display: 'grid', gap: 7 }}>{pollChoices.map((choice, index) => <div className="row" key={index}><input aria-label={`Choix ${index + 1}`} placeholder={`Choix ${index + 1}`} value={choice} onChange={(e) => setPollChoices((all) => all.map((v, i) => i === index ? e.target.value : v))} />{pollChoices.length > 2 && <button className="btn ghost" onClick={() => setPollChoices((all) => all.filter((_, i) => i !== index))} aria-label={`Retirer le choix ${index + 1}`}>×</button>}</div>)}{pollChoices.length < 8 && <button className="btn ghost" onClick={() => setPollChoices((all) => [...all, ''])}>Ajouter un choix</button>}</div>}
+          {composerKind === 'event' && <><label className="muted" style={{ padding: 0, textAlign: 'left' }}>Date et heure<input type="datetime-local" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></label><input placeholder="Lieu (facultatif)" value={eventLocation} onChange={(e) => setEventLocation(e.target.value)} /><textarea rows={2} placeholder="Détails (facultatif)" value={eventDetails} onChange={(e) => setEventDetails(e.target.value)} /></>}
+          <button className="btn" disabled={busy || !msg.trim()} onClick={() => void post()}><Icon n="send" size={16} /> {busy ? 'Publication…' : 'Publier'}</button>
         </div>
       )}
       {err && <p className="err">{err}</p>}
@@ -85,7 +111,9 @@ export default function Communities() {
                 )}
               </span>
             </div>
-            <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{p.content}</p>
+            {p.kind === 'poll' ? <div style={{ display: 'grid', gap: 7, marginTop: 10 }}><b>{p.title}</b>{p.voteCounts?.map((choice) => { const total = p.voteCounts?.reduce((sum, item) => sum + item.votes, 0) || 0; const voted = p.myVote === choice.index; return <button key={choice.index} className="btn ghost" disabled={!open.joined} onClick={() => void updateCommunityPost(p, 'vote', { option: choice.index })} style={{ textAlign: 'left', border: voted ? '2px solid var(--a)' : undefined }}><span>{choice.label}</span><small>{choice.votes} vote(s){total ? ` · ${Math.round(choice.votes / total * 100)} %` : ''}</small></button>; })}<small className="muted" style={{ padding: 0, textAlign: 'left' }}>{p.voteCounts?.reduce((sum, item) => sum + item.votes, 0) || 0} vote(s) · Choisis une réponse pour voter ou modifier ton vote.</small></div>
+              : p.kind === 'event' ? <div style={{ marginTop: 8, display: 'grid', gap: 6 }}><b>{p.title}</b><span>📅 {p.startsAt ? new Date(p.startsAt).toLocaleString('fr-FR') : 'Date à confirmer'}{p.location ? ` · 📍 ${p.location}` : ''}</span>{p.content && <p style={{ whiteSpace: 'pre-wrap' }}>{p.content}</p>}<div className="row"><small>{p.rsvpCount || 0} participant(s)</small>{open.joined && <button className="btn ghost" onClick={() => void updateCommunityPost(p, 'rsvp', { attending: !p.attending })}>{p.attending ? 'Je ne participe plus' : 'Je participe'}</button>}</div></div>
+              : <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{p.content}</p>}
           </div>
         ))}
       </div>
