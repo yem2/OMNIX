@@ -20,6 +20,9 @@ const GAMES: Game[] = [
   { id: 'mission', name: 'Mission : zone sûre', category: 'Action & stratégie', age: '18+', description: 'Guide ton équipe jusqu’au point d’extraction sur une carte tactique. Combat abstrait, sans images violentes.', icon: '🧭', mode: 'mission' },
   { id: 'news-quiz', name: 'Le Défi de l’info', category: 'Aventure', age: 'Tout âge', description: 'Un quiz renouvelé avec les titres et les sources des actualités réelles disponibles sur OMNIX.', icon: '📰', mode: 'news' },
   { id: 'logic-quiz', name: 'Défi logique', category: 'Enfants', age: 'Tout âge', description: 'Cinq petites énigmes de calcul, de suites et d’observation, avec explications.', icon: '🧠', mode: 'logic' },
+  { id: 'memory-ocean', name: 'Mémo océan', category: 'Enfants', age: 'Tout âge', description: 'Un nouveau plateau de mémoire sur les animaux marins.', icon: '🐬', mode: 'memory' },
+  { id: 'adventure-safari', name: 'Safari des savanes', category: 'Aventure', age: 'Tout âge', description: 'Pars en expédition, observe les indices et choisis un itinéraire prudent.', icon: '🦒', mode: 'adventure' },
+  { id: 'mission-rescue', name: 'Mission : secours', category: 'Action & stratégie', age: 'Tout âge', description: 'Planifie un itinéraire sûr sur la grille et rejoins le point de secours.', icon: '🚑', mode: 'mission' },
 ];
 const EMOJIS = ['🐘', '🦒', '🦁', '🐒', '🦓', '🦜'];
 const WALLS = new Set([6, 8, 11, 13, 17]);

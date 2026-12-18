@@ -20,8 +20,6 @@ export const NAV_GROUPS: NavigationGroup[] = [
     label: 'Divertissement',
     items: [
       { href: '/iptv', label: 'TV en direct', icon: 'tv' },
-      { href: '/vod', label: 'Films, séries & anime', icon: 'play' },
-      { href: '/music', label: 'Musique & audio', icon: 'music' },
       { href: '/news', label: 'Actualités', icon: 'news' },
       { href: '/games', label: 'Jeux', icon: 'game' },
     ],
