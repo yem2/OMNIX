@@ -44,7 +44,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [user, p]);
   useEffect(() => {
     if (!user || p === '/login' || p === '/admin/login') return;
-    const heartbeat = () => { if (document.visibilityState === 'visible') api(E.accountDeviceHeartbeat).catch(() => {}); };
+    const heartbeat = () => { if (document.visibilityState === 'visible') api(E.accountDeviceHeartbeat, { method: 'POST' }).catch(() => {}); };
     heartbeat(); const timer = setInterval(heartbeat, 60_000);
     return () => clearInterval(timer);
   }, [user?.id, p]);
