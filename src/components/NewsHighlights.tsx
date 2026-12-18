@@ -40,7 +40,8 @@ export default function NewsHighlights() {
     document.addEventListener('visibilitychange', visible);
     return () => { alive = false; clearInterval(poll); document.removeEventListener('visibilitychange', visible); };
   }, []);
-  const videos = items.filter((item) => item.type === 'video' && item.videoId).slice(0, 2);
+  const videoPool = items.filter((item) => item.type === 'video' && item.videoId);
+  const videos = [...new Map(videoPool.map((item) => [item.source, item])).values()].slice(0, 3);
   const articles = items.filter((item) => item.type !== 'video').slice(0, 4);
   return (
     <section className="home-news" aria-labelledby="home-news-title">

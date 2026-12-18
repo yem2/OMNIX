@@ -85,7 +85,7 @@ function NewsReelCard({ item, index, active, onVisible }: { item: NewsReel; inde
 export default function Reels() {
   const { user } = useRequireAuth();
   const [items, setItems] = useState<Reel[]>([]); const [newsItems, setNewsItems] = useState<NewsReel[]>([]); const [page, setPage] = useState(0); const [more, setMore] = useState(true);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [active, setActive] = useState(0); const [muted, setMuted] = useState(true);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [active, setActive] = useState(0); const [muted, setMuted] = useState(false);
   const seed = useRef(String(Date.now())); const box = useRef<HTMLDivElement>(null); const last = useRef(Date.now());
 
   const load = useCallback(async (p: number) => {
@@ -103,7 +103,7 @@ export default function Reels() {
     let alive = true;
     const refreshNews = () => api<any>(E.newsItems, { query: { media: 'video' } }).then((r) => {
       if (!alive) return;
-      const fresh = (Array.isArray(r?.items) ? r.items : []).filter((x: any) => x.videoId && (x.sourceId === 'equinoxe-youtube' || x.sourceId === 'canal2-youtube')).slice(0, 8);
+      const fresh = (Array.isArray(r?.items) ? r.items : []).filter((x: any) => x.videoId && ['equinoxe-youtube', 'canal2-youtube', 'vision4-youtube'].includes(x.sourceId)).slice(0, 8);
       setNewsItems(fresh);
     }).catch(() => {});
     void refreshNews();

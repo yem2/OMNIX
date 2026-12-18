@@ -77,12 +77,16 @@ export async function musicRoute(method, path, ctx) {
 
 // --- ACTUALITÉS (flux RSS/Atom publics, agrégés et mis en cache) -----------
 const FEEDS = [
+  { id: 'crtv', nom: 'CRTV', url: 'https://crtv.cm/cont/rss/feedNouvellesCrtv.xml', langue: 'fr', rubrique: 'Cameroun', kind: 'article' },
+  { id: 'journalducameroun', nom: 'Journal du Cameroun', url: 'https://fr.journalducameroun.com/feed/', langue: 'fr', rubrique: 'Cameroun', kind: 'article' },
   { id: 'africanews', nom: 'Africanews', url: 'https://www.africanews.com/feed/rss', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
   { id: 'rfi-afrique', nom: 'RFI Afrique', url: 'https://www.rfi.fr/fr/afrique/rss', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
   { id: 'france24', nom: 'France 24', url: 'https://www.france24.com/fr/rss', langue: 'fr', rubrique: 'International', kind: 'article' },
   { id: 'bbc-afrique', nom: 'BBC Afrique', url: 'https://feeds.bbci.co.uk/afrique/rss.xml', langue: 'fr', rubrique: 'Afrique', kind: 'article' },
   { id: 'equinoxe-youtube', nom: 'Équinoxe TV', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCXriNfPc0bkHIp0G9YTwYEw', langue: 'fr', rubrique: 'Cameroun', kind: 'video' },
   { id: 'canal2-youtube', nom: 'Canal 2 International', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCli7mxfNrS0BBtlo5DwCt8Q', langue: 'fr', rubrique: 'Cameroun', kind: 'video' },
+  { id: 'vision4-youtube', nom: 'Vision 4', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCsn8TRCZtOQxfMlQKgH0biw', langue: 'fr', rubrique: 'Cameroun', kind: 'video' },
+  { id: 'nzuimanto-telegram', nom: 'N’Zui Manto · Telegram (à recouper)', url: 'https://t.me/s/NZUIMANTO1', langue: 'fr', rubrique: 'Cameroun', kind: 'telegram' },
 ];
 const NEWS_TTL_MS = 5 * 60 * 1000;
 /** @type {Map<string, { at: number, items: any[] }>} */
@@ -134,15 +138,31 @@ function parseFeed(xml, feed) {
   }
   return out;
 }
+function parseTelegram(xml, feed) {
+  const out = [];
+  const blocks = String(xml || '').split(/tgme_widget_message_wrap/).slice(1);
+  for (const block of blocks) {
+    const link = block.match(/href=["'](https?:\/\/t\.me\/NZUIMANTO1\/\d+)["']/i)?.[1];
+    const content = block.match(/class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+    if (!link || !content) continue;
+    const text = decodeEntities(content.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (text.length < 24) continue;
+    const published = block.match(/<time[^>]+datetime=["']([^"']+)["']/i)?.[1] || null;
+    out.push({ id: `${feed.id}:${link.split('/').pop()}`, videoId: null, type: 'article', titre: text.slice(0, 140), resume: text, source: feed.nom, sourceId: feed.id, rubrique: feed.rubrique, langue: feed.langue, url: link, image: null, publie: published });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 async function loadNews(feed) {
   const hit = newsCache.get(feed.id);
   if (hit && Date.now() - hit.at < NEWS_TTL_MS) return hit.items;
   const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(feed.url, { signal: ctrl.signal, headers: { 'User-Agent': 'OMNIX-News/1.0 (+https://omnix-web-chi.vercel.app)', Accept: 'application/rss+xml, application/xml, text/xml, */*' } });
+    const res = await fetch(feed.url, { signal: ctrl.signal, headers: { 'User-Agent': 'OMNIX-News/1.0 (+https://omnix-web-chi.vercel.app)', Accept: 'application/rss+xml, application/xml, text/xml, text/html, */*' } });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const xml = await res.text();
-    const items = parseFeed(xml, feed);
+    const items = feed.kind === 'telegram' ? parseTelegram(xml, feed) : parseFeed(xml, feed);
     newsCache.set(feed.id, { at: Date.now(), items });
     return items;
   } catch (e) {
