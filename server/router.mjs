@@ -506,9 +506,11 @@ async function adminRoute(method, path, ctx) {
   if (sub === '/plans' && method === 'GET') return (await store.docGet('site_config', 'plans')) || { items: [] };
   if (sub === '/plans' && method === 'PUT') {
     const b = await json(ctx);
-    const allowed = new Set(['challenger', 'challenger-plus', 'challenger-ultra']);
-    if (!Array.isArray(b.items) || b.items.length !== allowed.size || b.items.some((p) => !allowed.has(String(p?.id)))) {
-      throw new ApiError(400, 'Catalogue de formules invalide');
+    const terms = { monthly: { duration: '1 mois', billingMode: 'monthly' }, annual: { duration: '12 mois', billingMode: 'annual' }, lifetime: { duration: 'Accès à vie', billingMode: 'one-time' } };
+    const allowed = new Set(Object.keys(terms));
+    const submittedIds = Array.isArray(b.items) ? b.items.map((p) => String(p?.id)) : [];
+    if (submittedIds.length !== allowed.size || new Set(submittedIds).size !== allowed.size || submittedIds.some((id) => !allowed.has(id))) {
+      throw new ApiError(400, 'Catalogue OMNIX+ invalide');
     }
     const items = b.items.map((p) => ({
       id: String(p.id),
@@ -516,10 +518,14 @@ async function adminRoute(method, path, ctx) {
       featured: !!p.featured,
       active: !!p.active,
       description: String(p.description || '').trim().slice(0, 180),
-      services: Array.isArray(p.services) ? p.services.slice(0, 20).map((s) => String(s).trim().slice(0, 80)).filter(Boolean) : [],
-      priceLabel: String(p.priceLabel || 'Tarifs à venir').trim().slice(0, 48),
+      duration: terms[String(p.id)].duration,
+      billingMode: terms[String(p.id)].billingMode,
+      renewal: String(p.renewal || '').trim().slice(0, 180),
+      cancellation: String(p.cancellation || '').trim().slice(0, 180),
+      benefits: Array.isArray(p.benefits) ? p.benefits.slice(0, 20).map((s) => String(s).trim().slice(0, 120)).filter(Boolean) : [],
+      priceLabel: String(p.priceLabel || 'Prix et devise à confirmer').trim().slice(0, 64),
     }));
-    if (items.some((p) => !p.name || p.services.length === 0)) throw new ApiError(400, 'Chaque formule doit avoir un nom et au moins un service');
+    if (items.some((p) => !p.name || !p.duration || !p.renewal || !p.cancellation || p.benefits.length === 0)) throw new ApiError(400, 'Chaque formule doit avoir une durée, des modalités et au moins un avantage');
     await store.docPut('site_config', 'plans', { items, updatedAt: new Date().toISOString(), updatedBy: ctx.uid });
     return { items };
   }

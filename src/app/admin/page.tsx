@@ -67,7 +67,7 @@ export default function Admin() {
       setChs((Array.isArray(tv) ? tv : []).slice().sort(sortCh));
       setChannels((Array.isArray(ch) ? ch : []).slice().sort((a, b) => String(a.name || b.channel_name || '').localeCompare(String(b.name || b.channel_name || ''), 'fr', { sensitivity: 'base', numeric: true }))); setRequests(Array.isArray(cr) ? cr : []); setSet(st || {});
       setVods(Array.isArray(vd) ? vd : []);
-      setPlans(Array.isArray(pl?.items) && pl.items.length === DEFAULT_PLANS.length ? pl.items : DEFAULT_PLANS);
+      setPlans(Array.isArray(pl?.items) && pl.items.length === DEFAULT_PLANS.length && pl.items.every((p: any) => DEFAULT_PLANS.some((base) => base.id === p.id) && Array.isArray(p.benefits)) ? pl.items : DEFAULT_PLANS);
     } catch (e: any) { setErr(e.message || 'Accès refusé'); }
   }, []);
   useEffect(() => {
@@ -594,14 +594,17 @@ export default function Admin() {
 
         {tab === 'plans' && (
           <section className="admin-plans">
-            <div className="card admin-plan-note"><b>Vente et activation des services</b><p>Cette console publie le descriptif et les tarifs des formules. L’activation réelle des comptes tiers doit passer par les interfaces officielles des distributeurs, un paiement validé et une confirmation serveur — jamais par le partage de mots de passe.</p></div>
+            <div className="card admin-plan-note"><b>Configuration OMNIX+</b><p>Tu peux préparer les trois offres et afficher des tarifs uniquement après validation. Les souscriptions restent désactivées tant qu’un prestataire de paiement, les conditions légales et la vérification serveur des droits ne sont pas en place.</p></div>
             {plans.map((plan) => (
               <article className="card admin-plan-editor" key={plan.id}>
-                <div className="admin-plan-top"><div><h2>{plan.name}</h2><small className="muted">{plan.services.length} avantages</small></div><label className="admin-plan-toggle"><input type="checkbox" checked={plan.active} onChange={(e) => patchPlan(plan.id, { active: e.target.checked })} /> Publiée</label></div>
+                <div className="admin-plan-top"><div><h2>{plan.name}</h2><small className="muted">{plan.duration} · {plan.billingMode}</small></div><label className="admin-plan-toggle"><input type="checkbox" checked={plan.active} onChange={(e) => patchPlan(plan.id, { active: e.target.checked })} /> Affichée</label></div>
                 <label>Nom de la formule<input value={plan.name} maxLength={48} onChange={(e) => patchPlan(plan.id, { name: e.target.value })} /></label>
                 <label>Présentation<input value={plan.description} maxLength={180} onChange={(e) => patchPlan(plan.id, { description: e.target.value })} /></label>
-                <label>Tarif affiché<input value={plan.priceLabel} maxLength={48} placeholder="Ex. 5 000 FCFA / mois" onChange={(e) => patchPlan(plan.id, { priceLabel: e.target.value })} /></label>
-                <label>Services inclus, un par ligne<textarea rows={4} value={plan.services.join('\n')} onChange={(e) => patchPlan(plan.id, { services: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 20) })} /></label>
+                <p className="muted" style={{ margin: 0, fontSize: 12 }}><b>Durée / facturation :</b> {plan.duration} · {plan.billingMode === 'one-time' ? 'paiement unique' : plan.billingMode === 'annual' ? 'renouvellement annuel' : 'renouvellement mensuel'}</p>
+                <label>Prix affiché (à confirmer avant publication)<input value={plan.priceLabel} maxLength={64} placeholder="Prix et devise à confirmer" onChange={(e) => patchPlan(plan.id, { priceLabel: e.target.value })} /></label>
+                <label>Renouvellement<input value={plan.renewal} maxLength={180} onChange={(e) => patchPlan(plan.id, { renewal: e.target.value })} /></label>
+                <label>Résiliation / remboursement<input value={plan.cancellation} maxLength={180} onChange={(e) => patchPlan(plan.id, { cancellation: e.target.value })} /></label>
+                <label>Avantages prévus, un par ligne<textarea rows={4} value={plan.benefits.join('\n')} onChange={(e) => patchPlan(plan.id, { benefits: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 20) })} /></label>
                 <label className="admin-plan-toggle"><input type="checkbox" checked={plan.featured} onChange={(e) => patchPlan(plan.id, { featured: e.target.checked })} /> Mettre en avant</label>
               </article>
             ))}
