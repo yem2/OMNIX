@@ -4,7 +4,7 @@
 //
 // `ctx` (contexte de requête) fourni par chaque intégration :
 //   { uid, name, avatar, contentType, async json(), async raw(): Buffer, async text() }
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import dns from 'node:dns/promises';
 import { getStore, ApiError } from './store.mjs';
@@ -779,6 +779,42 @@ async function adminRoute(method, path, ctx) {
   throw new ApiError(404, `Admin : ${method} ${path}`);
 }
 
+async function supportRoute(method, path, ctx) {
+  requireUid(ctx);
+  const store = await getStore();
+  const threadId = String(ctx.uid);
+  const thread = async () => (await store.docGet('support_threads', threadId)) || { userId: threadId, messages: [], status: 'open' };
+  if (path.endsWith('/thread/open') && method === 'POST') {
+    const t = await thread();
+    if (!t.id) await store.docPut('support_threads', threadId, t);
+    return { ok: true, id: threadId };
+  }
+  if (path.endsWith('/thread/messages') && method === 'GET') return { messages: (await thread()).messages || [] };
+  if (path.endsWith('/thread/messages') && method === 'POST') {
+    const b = await json(ctx);
+    const content = String(b.content || '').trim();
+    if (!content || content.length > 5000) throw new ApiError(400, 'Le message doit contenir entre 1 et 5000 caractères');
+    const t = await thread();
+    const message = { id: randomUUID(), senderId: threadId, fromUser: true, content, createdAt: new Date().toISOString() };
+    t.messages = [...(t.messages || []), message].slice(-500);
+    await store.docPut('support_threads', threadId, t);
+    return message;
+  }
+  if (path.endsWith('/thread/attachment') && method === 'POST') {
+    const raw = await readRawFrom(ctx);
+    if (raw.length > 8 * 1024 * 1024) throw new ApiError(413, 'La pièce jointe ne doit pas dépasser 8 Mo');
+    const { file } = parseMultipart(raw, ctx.contentType);
+    if (!file) throw new ApiError(400, 'Aucun fichier reçu');
+    if (!/^image\/(jpeg|png|webp)|application\/pdf|text\/plain$/i.test(file.mime)) throw new ApiError(415, 'Format non pris en charge (JPG, PNG, WebP, PDF ou texte)');
+    const t = await thread();
+    const message = { id: randomUUID(), senderId: threadId, fromUser: true, content: `Pièce jointe : ${file.name.slice(0, 160)}`, attachment: { name: file.name.slice(0, 160), mime: file.mime, data: `data:${file.mime};base64,${file.buffer.toString('base64')}` }, createdAt: new Date().toISOString() };
+    t.messages = [...(t.messages || []), message].slice(-500);
+    await store.docPut('support_threads', threadId, t);
+    return { ok: true, id: message.id };
+  }
+  throw new ApiError(404, `Support : ${method} ${path}`);
+}
+
 export async function routeApi(method, path, ctx) {
   if (path === '/api/health' || path === '/omnix/health') { const s = await getStore(); return { ok: true, store: s.constructor.name }; }
   // Diagnostic public : le service d'identité (API d'origine) est-il joignable depuis ce
@@ -831,6 +867,7 @@ export async function routeApi(method, path, ctx) {
     const cfg = await (await getStore()).docGet('site_config', 'plans');
     return { items: Array.isArray(cfg?.items) ? cfg.items : [] };
   }
+  if (path.startsWith('/api/support') || path.startsWith('/omnix/support')) return await supportRoute(method, path, ctx);
   if (path.startsWith('/api/admin') || path.startsWith('/omnix/admin')) return await adminRoute(method, path, ctx);
   if (path.startsWith('/api/messages') || path.startsWith('/omnix/messages')) return await messagesRoute(method, path, ctx);
   if (path.startsWith('/api/tv') || path.startsWith('/omnix/tv')) return await tvRoute(method, path, ctx);

@@ -203,7 +203,7 @@ export default function Iptv() {
           <small>Utilisez uniquement des playlists et flux dont vous avez le droit de diffusion. Les flux en http ne passent pas sur un site https.</small>
         </div>
       )}
-      {err && <p className="err">{err}</p>}
+      {err && <div className="card" role="alert"><p className="err">{err}</p><button className="btn ghost" onClick={() => { setErr(''); loadChannels(); loadMy(); }}>Réessayer le chargement des chaînes</button></div>}
       <div className="row" style={{ marginBottom: 10 }}>
         <input placeholder="Rechercher une chaîne" value={q} onChange={(e) => { setQ(e.target.value); setMax(PAGE); }} />
         <select value={group} onChange={(e) => { setGroup(e.target.value); setMax(PAGE); }} style={{ maxWidth: 160 }}><option value="">Tous</option>{groups.map((g) => <option key={g}>{g}</option>)}</select>

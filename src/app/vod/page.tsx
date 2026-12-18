@@ -107,7 +107,7 @@ export default function Vod() {
         )}
       </div>
 
-      {err && <p className="err">{err}</p>}
+      {err && <div className="card" role="alert"><p className="err">{err}</p><button className="btn ghost" onClick={() => { setErr(''); setItems(null); api<any>(E.vodItems, { query: adultOk ? { adult: '1' } : undefined }).then((r) => { setItems(Array.isArray(r?.items) ? r.items : []); setCats(Array.isArray(r?.categories) ? r.categories : []); }).catch((e: any) => { setItems([]); setErr('Catalogue VOD indisponible : ' + (e?.message || 'erreur')); }); }}>Réessayer le catalogue</button></div>}
 
       <div className="row" style={{ marginBottom: 10 }}>
         <input placeholder="Rechercher un film, une série, un anime…" value={q} onChange={(e) => setQ(e.target.value)} />

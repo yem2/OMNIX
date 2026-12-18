@@ -49,6 +49,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [menu]);
   useEffect(() => setMenu(false), [p]);
 
+  const adminArea = p.startsWith('/admin');
   const show = !AUTH.includes(p) && !!user;
   const reels = p === '/reels'; const rail = p === '/explore'; const pills = p === '/' || p === '/explore' || p === '/messages';
   const on = (h: string) => (h === '/' ? p === '/' : h === '/more' ? MENU.some((m) => p.startsWith(m)) : p.startsWith(h));
@@ -65,8 +66,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const navGroups = isAdmin ? [...NAV_GROUPS, { label: 'Administration', items: [{ href: '/admin', label: 'Administration', icon: 'shield' }] }] : NAV_GROUPS;
 
   return (
-    <div className={show ? 'shell' + (rail ? ' has-rail' : '') + (reels ? ' is-reels' : '') + (p.startsWith('/admin') ? ' wide' : '') : 'plain'}>
-      {show && (
+    <div className={adminArea ? 'admin-mode' : show ? 'shell' + (rail ? ' has-rail' : '') + (reels ? ' is-reels' : '') : 'plain'}>
+      {show && !adminArea && (
         <header className={'top' + (reels ? ' hide-m' : '')}>
           <Link href="/" className="brand" aria-label="OMNIX" onClick={() => home('/')}><img src="/logo.svg" alt="OMNIX" /></Link>
           <div className="acts">
@@ -76,7 +77,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
       )}
-      {show && (
+      {show && !adminArea && (
         <aside className="side">
           <Link href="/" className="sbrand" aria-label="OMNIX" onClick={() => home('/')}><img src="/icon-192" alt="" /><span>OMNIX</span></Link>
           <nav className="snav" aria-label="Navigation principale">
@@ -102,7 +103,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </Link>
         </aside>
       )}
-      {show && !reels && (
+      {show && !adminArea && !reels && (
         <div className="dhead">
           <form className="dsearch" onSubmit={search} role="search">
             <Icon n="search" size={20} />
@@ -124,15 +125,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <main>
-        {show && pills && (
+        {show && !adminArea && pills && (
           <nav className="dtabs">
             {PILLS.map((t) => <Link key={t.href} href={t.href} className={on(t.href) ? 'on' : ''} onClick={() => home(t.href)}><Icon n={t.icon} size={18} />{t.label}</Link>)}
           </nav>
         )}
         {children}
       </main>
-      {show && rail && <RightRail />}
-      {show && (
+      {show && !adminArea && rail && <RightRail />}
+      {show && !adminArea && (
         <nav className="bar">
           {tabs.map((t) => <Link key={t.href} href={t.href} className={on(t.href) ? 'on' : ''} onClick={() => home(t.href)}><Icon n={t.icon} /><span>{t.label}</span></Link>)}
         </nav>

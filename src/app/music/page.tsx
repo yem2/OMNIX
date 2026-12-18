@@ -120,7 +120,7 @@ export default function Music() {
         </div>
       )}
 
-      {err && <p className="err">{err}</p>}
+      {err && <div className="card" role="alert"><p className="err">{err}</p><button className="btn ghost" onClick={() => { setErr(''); setItems(null); api<any>(E.musicItems).then((r) => { setItems(Array.isArray(r?.items) ? r.items : []); setCats(Array.isArray(r?.categories) ? r.categories : []); }).catch((e: any) => { setItems([]); setErr('Catalogue musique indisponible : ' + (e?.message || 'erreur')); }); }}>Réessayer le catalogue</button></div>}
 
       <div className="tabs" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
         <button className={cat === '' ? 'on' : ''} onClick={() => setCat('')}>Tout</button>

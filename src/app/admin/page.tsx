@@ -262,6 +262,7 @@ export default function Admin() {
           <h1>{TITLES[tab]}</h1>
           <span className="pill"><span className="dot" /> Plateforme en ligne</span>
           <span style={{ marginLeft: 'auto' }} />
+          <Link className="btn ghost" href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon n="home" size={18} /> Compte utilisateur</Link>
           <button className="btn ghost" onClick={load} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon n="refresh" size={18} /> Actualiser
           </button>
