@@ -9,7 +9,7 @@ import { DEFAULT_PLANS, type OmnixPlan } from '@/lib/plans';
 
 type Stats = { users: number; conversations: number; messages: number; broadcasts: number; channels?: number };
 type Metrics = { labels: string[]; messages: number[]; conversations: number[] };
-type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number; activeDevices?: number; suspended?: boolean; plusPlan?: string | null; plusStatus?: string | null };
+type AU = { id: string; username?: string; firstName?: string; lastName?: string; avatarUrl?: string | null; conversations?: number; activeDevices?: number; lastSeen?: string | null; suspended?: boolean; plusPlan?: string | null; plusStatus?: string | null };
 type ACT = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string; is_group?: boolean; conv_name?: string | null; first_name?: string | null; last_name?: string | null; username?: string | null };
 type BC = { id: string; title: string; body: string; createdAt: string };
 type CH = { id: string; name?: string; category?: string | null; original_url?: string | null; french_url?: string | null; has_original?: boolean; has_french?: boolean; status?: string; last_error?: string | null; checked_at?: string; created_at?: string };
@@ -120,18 +120,20 @@ export default function Admin() {
   // de chaînes restent (`remaining`). On enchaîne les appels jusqu'à couvrir tout le
   // catalogue (garde-fou : 30 tours max).
   const checkTvAll = async () => {
-    setChecking(true); setChErr('');
+    setChecking(true); setChErr(''); setChOk('');
     try {
-      let offset = 0;
+      let offset = 0, checked = 0, working = 0, broken = 0;
       for (let round = 0; round < 30; round++) {
         const r = await api<any>(E.adminChannelHealthCheckAll, { method: 'POST', body: { offset } });
         const total = Number(r?.total) || 0;
         const done = Number(r?.checked) || 0;
+        checked += done; working += Number(r?.working)||0; broken += Number(r?.broken)||0;
         if (!r?.remaining || !done) break;
         offset += done;
         if (total && offset >= total) break;
       }
-      load();
+      setChOk(`Contrôle terminé : ${checked} chaîne(s) testée(s), ${working} disponibles, ${broken} en erreur${checked < chs.length ? `, ${chs.length-checked} non testée(s)` : ''}.`);
+      await load();
     } catch (e: any) { setChErr(e.message); } finally { setChecking(false); }
   };
   const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch {} };
@@ -317,7 +319,7 @@ export default function Admin() {
                 <div><span className="plans-eyebrow">CENTRE DE CONTRÔLE</span><h2>Santé de la plateforme</h2><p className="muted">État des flux TV, accès clients et catalogue. Sélectionnez un compte pour ouvrir ses outils de maintenance.</p></div>
                 <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}><Icon n="refresh" size={16}/>{checking?'Analyse en cours…':'Analyser toutes les chaînes'}</button>
               </div>
-              {chErr && <p className="err" role="alert">{chErr}</p>}
+              {chErr && <p className="err" role="alert">{chErr}</p>}{chOk && <p className="supervision-scan-result" role="status">{chOk}</p>}
               <div className="supervision-stats">
                 <div><span>Chaînes disponibles</span><b>{chs.filter(c=>hStatus(c)==='working').length}<small> / {chs.length}</small></b></div>
                 <div><span>Chaînes en erreur</span><b className="is-danger">{chs.filter(c=>hStatus(c)==='broken').length}</b></div>
@@ -336,7 +338,7 @@ export default function Admin() {
                 <section className="supervision-list-card">
                   <header><div><h3>Comptes utilisateurs</h3><p className="muted">Accès et appareils · {users.length} comptes</p></div><button className="btn ghost" onClick={()=>setTab('clients')}>Gérer tous</button></header>
                   <div className="supervision-list">
-                    {users.map(u=><button key={u.id} className="supervision-user-row" onClick={()=>{setTab('clients');void openUserDetail(u.id)}}><span className="supervision-avatar">{initialsOf(nameOf(u))}</span><span className="supervision-row-main"><b>{nameOf(u)}</b><small className="muted">{shortId(u.id)} · {u.activeDevices||0} appareil(s) actif(s)</small></span><span className={`payment-status ${u.suspended?'status-failed':'status-accepted'}`}>{u.suspended?'Suspendu':'Actif'}</span><Icon n="chevron" size={16}/></button>)}
+                    {users.map(u=><button key={u.id} className="supervision-user-row" onClick={()=>{setTab('clients');void openUserDetail(u.id)}}><span className="supervision-avatar">{initialsOf(nameOf(u))}</span><span className="supervision-row-main"><b>{nameOf(u)}</b><small className="muted">{shortId(u.id)} · {u.activeDevices||0} appareil(s) actif(s){u.lastSeen?` · vu ${ago(u.lastSeen)}`:''}</small></span><span className={`payment-status ${u.suspended?'status-failed':(u.activeDevices||0)>0?'status-accepted':'status-unknown'}`}>{u.suspended?'Suspendu':(u.activeDevices||0)>0?'En ligne':'Sans signal récent'}</span><Icon n="chevron" size={16}/></button>)}
                     {!users.length&&<p className="muted">Aucun compte recensé.</p>}
                   </div>
                 </section>
@@ -421,7 +423,7 @@ export default function Admin() {
                       <td style={td} data-label="Identifiant"><code style={{ fontSize: 12, color: 'var(--mut)' }}>{shortId(u.id)}</code></td>
                       <td style={td} data-label="Conversations">{u.conversations ?? 0}</td>
                       <td style={td} data-label="Appareils · OMNIX+">{u.activeDevices ?? 0} actif(s) · {u.plusStatus ? `${u.plusPlan || 'OMNIX+'} — ${u.plusStatus}` : 'Aucun abonnement'}</td>
-                      <td style={td} data-label="Statut"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: u.suspended ? '#dc2626' : '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: u.suspended ? '#ef4444' : '#22c55e' }} /> {u.suspended ? 'Suspendu' : 'Actif'}</span></td>
+                      <td style={td} data-label="Statut"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: u.suspended ? '#dc2626' : '#16a34a', fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: u.suspended ? '#ef4444' : (u.activeDevices||0)>0 ? '#22c55e' : '#94a3b8' }} /> {u.suspended ? 'Suspendu' : (u.activeDevices||0)>0 ? 'En ligne' : 'Sans signal récent'}{u.lastSeen ? <small className="muted" style={{display:'block',fontWeight:500,marginLeft:13}}>Vu {ago(u.lastSeen)}</small> : null}</span></td>
                     </tr>
                   ))}
                   {filtered.length === 0 && <tr><td style={td} colSpan={5} className="muted">Aucun client ne correspond.</td></tr>}

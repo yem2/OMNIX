@@ -206,6 +206,7 @@ export class MemoryStore {
       id: u.id, username: u.username, firstName: u.first_name, lastName: u.last_name, avatarUrl: u.avatar_url,
       conversations: [...this.convs.values()].filter((c) => c.participants.has(u.id)).length,
       activeDevices: [...this.devices.values()].filter((d) => d.userId === u.id && Date.now() - Date.parse(d.lastSeen) < 10 * 60_000).length,
+      lastSeen: [...this.devices.values()].filter((d) => d.userId === u.id).map((d) => d.lastSeen).sort((a,b) => Date.parse(b)-Date.parse(a))[0] || null,
       suspended: !!this.accountControls.get(u.id)?.suspended,
     }));
   }
@@ -907,11 +908,12 @@ class PgStore {
       `SELECT u.id, u.username, u.first_name, u.last_name, u.avatar_url,
               (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.user_id=u.id) AS conversations,
               (SELECT COUNT(*) FROM omnix_account_devices d WHERE d.user_id=u.id AND d.last_seen>now()-interval '10 minutes') AS active_devices,
+              (SELECT MAX(d.last_seen) FROM omnix_account_devices d WHERE d.user_id=u.id) AS last_seen,
               COALESCE(ac.suspended,false) AS suspended, ps.plan_id AS plus_plan, ps.status AS plus_status
        FROM omnix_users u LEFT JOIN omnix_account_controls ac ON ac.user_id=u.id
        LEFT JOIN omnix_plus_subscriptions ps ON ps.user_id=u.id WHERE NOT (u.id = ANY($1::text[])) ORDER BY u.created_at DESC`, [superAdminIds()]
     );
-    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0, activeDevices: Number(r.active_devices) || 0, suspended: !!r.suspended, plusPlan: r.plus_plan || null, plusStatus: r.plus_status || null }));
+    return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_url, conversations: Number(r.conversations) || 0, activeDevices: Number(r.active_devices) || 0, lastSeen: r.last_seen || null, suspended: !!r.suspended, plusPlan: r.plus_plan || null, plusStatus: r.plus_status || null }));
   }
   async touchDevice(uid, deviceId, name) {
     await this.upsertUser({ id: uid });
