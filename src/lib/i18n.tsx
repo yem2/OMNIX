@@ -57,6 +57,10 @@ export const useI18n = () => useContext(I18nContext);
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setL] = useState<Locale>(DEFAULT_LOCALE);
   useEffect(() => setL(getLocale()), []);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  }, [locale]);
   const value = useMemo<Ctx>(() => ({
     locale,
     setLocale: (l) => { setLocale(l); setL(l); },

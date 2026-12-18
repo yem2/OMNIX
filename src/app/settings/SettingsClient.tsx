@@ -20,7 +20,7 @@ function useMsg() {
 
 function Toggles({ title, path, items }: { title: string; path: string; items: [string, string][] }) {
   const [v, setV] = useState<Record<string, any>>({}); const [loaded, setLoaded] = useState(false); const [pending, setPending] = useState<string | null>(null); const { run, el } = useMsg();
-  useEffect(() => { let active = true; api<any>(path).then((data) => { if (active) setV(data || {}); }).catch(() => { if (active) run(async () => { throw new Error('Impossible de charger ces préférences. Réessaie plus tard.'); }); }).finally(() => { if (active) setLoaded(true); }); return () => { active = false; }; }, [path]);
+  useEffect(() => { let active = true; api<any>(path).then((data) => { if (active) { const prefs = data?.preferences ?? data?.settings ?? data; setV(prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? prefs : {}); } }).catch(() => { if (active) run(async () => { throw new Error('Impossible de charger ces préférences. Réessaie plus tard.'); }); }).finally(() => { if (active) setLoaded(true); }); return () => { active = false; }; }, [path]);
   const flip = async (k: string) => {
     if (pending || !loaded) return;
     const previous = !!v[k], next = !previous;
@@ -33,7 +33,7 @@ function Toggles({ title, path, items }: { title: string; path: string; items: [
     <section className="card"><h2>{title}</h2>
       {!loaded && <small className="muted">Chargement des préférences…</small>}
       {items.map(([k, label]) => <label key={k} className="row sw"><span style={{ flex: 1 }}>{label}{pending === k && <small className="muted"> Enregistrement…</small>}</span><input type="checkbox" checked={!!v[k]} disabled={!loaded || !!pending} onChange={() => void flip(k)} /></label>)}
-      {el}
+      <div role="status" aria-live="polite">{el}</div>
     </section>
   );
 }
@@ -189,8 +189,8 @@ export default function Settings() {
   const { user, reload } = useRequireAuth();
   if (!user) return <p className="muted">Chargement…</p>;
   return (
-    <>
-      <div className="row" style={{ justifyContent: 'space-between' }}><h1>Paramètres</h1><Link href="/profile/me" className="btn ghost">← Profil</Link></div>
+    <div className="settings-page">
+      <div className="row settings-heading"><h1>Paramètres</h1><Link href="/profile/me" className="btn ghost">← Profil</Link></div>
       <Profile user={user} reload={reload} />
       <Security />
       <Toggles title="Confidentialité" path={E.privacy} items={[['showEmail', 'Afficher mon e-mail'], ['showPhone', 'Afficher mon téléphone'], ['showCity', 'Afficher ma ville'], ['showBirthYear', 'Afficher mon année de naissance'], ['showFollowers', 'Afficher mes abonnés'], ['showFollowing', 'Afficher mes abonnements'], ['showRelationship', 'Afficher ma situation amoureuse'], ['showWork', 'Afficher mon travail']]} />
@@ -201,6 +201,6 @@ export default function Settings() {
       <Push />
       <Blocked />
       <Data />
-    </>
+    </div>
   );
 }
