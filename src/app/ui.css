@@ -4,6 +4,8 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
 :root[data-theme=dark]{--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}
 html,body{font-family:var(--font);scrollbar-width:none;-ms-overflow-style:none;overflow-x:hidden}
+/* Keep native scrolling but never render the stray right/bottom scrollbars in the app shell. */
+html,body,main,.shell,.shell main{scrollbar-width:none;-ms-overflow-style:none}.shell main::-webkit-scrollbar,main::-webkit-scrollbar{display:none;width:0;height:0}
 *,*::before,*::after{box-sizing:border-box}
 img,svg,video,canvas{max-width:100%;height:auto}
 html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
@@ -49,7 +51,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 html:has(.shell),body:has(.shell){height:100%;overflow:hidden}
 .shell{height:100dvh;min-height:0;overflow:hidden;display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"side head" "side main";column-gap:20px;align-items:stretch;padding:0 20px 0 14px}
 .shell header.top,.shell .bar{display:none!important}
-.shell main{grid-area:main;width:100%;max-width:760px;height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;justify-self:center;padding:0 0 40px;margin:0}
+.shell main{grid-area:main;width:100%;max-width:760px;height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:auto;justify-self:center;padding:0 0 40px;margin:0}
 
 /* barre latérale */
 .side{grid-area:side;grid-row:1 / -1;position:relative;top:auto;height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 0 16px;display:flex;flex-direction:column;gap:4px;scrollbar-width:none}

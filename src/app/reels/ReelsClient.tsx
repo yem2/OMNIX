@@ -103,7 +103,8 @@ export default function Reels() {
     let alive = true;
     const refreshNews = () => api<any>(E.newsItems, { query: { media: 'video' } }).then((r) => {
       if (!alive) return;
-      const fresh = (Array.isArray(r?.items) ? r.items : []).filter((x: any) => x.videoId && ['equinoxe-youtube', 'canal2-youtube', 'vision4-youtube'].includes(x.sourceId)).slice(0, 8);
+      const candidates: NewsReel[] = (Array.isArray(r?.items) ? r.items : []).filter((x: any) => x.videoId && x.url && /^https:\/\/www\.youtube\.com\/watch\?v=/i.test(x.url));
+      const fresh = [...new Map<string, NewsReel>(candidates.map((x) => [x.videoId, x])).values()].slice(0, 12);
       setNewsItems(fresh);
     }).catch(() => {});
     void refreshNews();

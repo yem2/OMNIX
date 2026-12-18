@@ -24,7 +24,7 @@ export default function Profile({ initialProfile }: { initialProfile: PublicProf
   const [avatarPreview, setAvatarPreview] = useState(''); const [coverPreview, setCoverPreview] = useState('');
   useEffect(() => {
     if (!uid) return;
-    api<User>(E.user(uid)).then((x) => { setU(x); setFol(!!(x.followedByMe ?? x.isFollowing)); }).catch((e) => setErr(e.message));
+    api<User>(E.user(uid)).then((x) => { setU((current) => ({ ...(current || {}), ...x } as User)); setFol(!!(x.followedByMe ?? x.isFollowing)); }).catch((e) => { setErr((current) => current || (!u ? e.message : '')); });
     api<any>(E.userPosts(uid)).then((r) => setPosts(list<Post>(r))).catch(() => {});
     if (user && uid !== user.id) api<any>(E.blocked).then((r) => setBlocked(list<User>(r).some((blockedUser) => blockedUser.id === uid))).catch(() => {});
   }, [uid, user?.id]);
