@@ -30,8 +30,17 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
   const started = useRef(false); const attempt = useRef(0); const prefer = useRef(false); const timer = useRef<any>(null);
   const [cur, setCur] = useState(''); const [force, setForce] = useState(false); const [nonce, setNonce] = useState(0);
   const [loading, setLoading] = useState(true); const [status, setStatus] = useState<'ok' | 'reconnect' | 'down'>('ok');
+  const [online, setOnline] = useState(true);
   const [paused, setPaused] = useState(false); const [muted, setMuted] = useState(false);
   const userPaused = useRef(false);
+
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    sync();
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => { window.removeEventListener('online', sync); window.removeEventListener('offline', sync); };
+  }, []);
 
   const tryPlay = () => {
     const v = videoRef.current; if (!v) return;
@@ -43,6 +52,9 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
   };
 
   function reconnect() {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setOnline(false); setStatus('reconnect'); setLoading(false); clearTimeout(timer.current); return;
+    }
     // En direct, jamais d'écran d'erreur : on relance indéfiniment (nouvelle résolution
     // d'URL / nouvelle qualité) pour que la chaîne reprenne dès que le flux revient.
     if (attempt.current >= MAX) {
@@ -89,6 +101,7 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
   useEffect(() => { attempt.current = 0; prefer.current = false; setStatus('ok'); }, [chanKey]);
   useEffect(() => {
     via.current = false; forced.current = false; retries.current = 0; stuck.current = 0; healthy.current = 0; started.current = false;
+    if (!online) { setCur(''); setStatus('reconnect'); setLoading(false); return; }
     setForce(false); setLoading(true);
     // Lecture DIRECTE en priorité (côté client, sans relay Vercel) : seul un flux en
     // http:// (injouable directement) passe par le relay. Sinon on tente le direct, et
@@ -101,7 +114,7 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
       px.current(src).then(setCur).catch(() => reconnect());
     } else setCur(src);
     return () => clearTimeout(timer.current);
-  }, [src, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, nonce, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const v = videoRef.current; if (!v || !cur) return;
@@ -187,8 +200,9 @@ const Player = forwardRef<PlayerHandle, Props>(function Player({ src, poster, li
           onCanPlay={() => setLoading(false)} onWaiting={() => { if (!live) setLoading(true); }}
           onStalled={() => { if (live) { hlsRef.current?.startLoad(); const e = edge(); const v = videoRef.current; if (v && e > 0) { try { v.currentTime = e; } catch {} } } }}
           onEnded={() => { if (live) reconnect(); }} onError={() => fail()} />
-        {loading && status !== 'down' && <span className="spin" />}
-        {status === 'reconnect' && <span className="reco">Connexion…</span>}
+        {loading && status !== 'down' && online && <span className="spin" />}
+        {status === 'reconnect' && online && <span className="reco">Connexion au flux…</span>}
+        {!online && <div className="player-network-down" role="status"><b>Connexion internet requise</b><span>Rétablis une connexion stable pour ouvrir ou lire ce contenu.</span></div>}
         {live && status === 'ok' && !loading && <span className="live"><i />EN DIRECT</span>}
         {live && (
           <div className="lctl">

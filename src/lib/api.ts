@@ -81,7 +81,13 @@ export async function api<T = any>(path: string, opts: Opts = {}, retry = true):
   if (CURRENT_AVATAR) headers['X-User-Avatar'] = CURRENT_AVATAR;
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'; // FormData : le navigateur ajoute le boundary
-  const res = await fetch(baseFor(path) + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
+  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new ApiError(0, 'Connexion internet indisponible. Rétablis une connexion stable puis réessaie.');
+  let res: Response;
+  try {
+    res = await fetch(baseFor(path) + path + qs, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body) });
+  } catch {
+    throw new ApiError(0, 'La connexion internet est instable ou le serveur est momentanément inaccessible. Vérifie le réseau puis réessaie.');
+  }
   if (res.status === 401 && retry && session.refresh()) {
     refreshing ??= doRefresh().finally(() => { refreshing = null; });
     if (await refreshing) return api<T>(path, opts, false);
