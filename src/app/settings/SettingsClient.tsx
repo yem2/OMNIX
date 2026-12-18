@@ -19,12 +19,20 @@ function useMsg() {
 }
 
 function Toggles({ title, path, items }: { title: string; path: string; items: [string, string][] }) {
-  const [v, setV] = useState<Record<string, any>>({}); const { run, el } = useMsg();
-  useEffect(() => { api<any>(path).then(setV).catch(() => {}); }, [path]);
-  const flip = (k: string) => { const n = !v[k]; setV({ ...v, [k]: n }); run(() => api(path, { method: 'PATCH', body: { [k]: n } }), 'Enregistré ✅'); };
+  const [v, setV] = useState<Record<string, any>>({}); const [loaded, setLoaded] = useState(false); const [pending, setPending] = useState<string | null>(null); const { run, el } = useMsg();
+  useEffect(() => { let active = true; api<any>(path).then((data) => { if (active) setV(data || {}); }).catch(() => { if (active) run(async () => { throw new Error('Impossible de charger ces préférences. Réessaie plus tard.'); }); }).finally(() => { if (active) setLoaded(true); }); return () => { active = false; }; }, [path]);
+  const flip = async (k: string) => {
+    if (pending || !loaded) return;
+    const previous = !!v[k], next = !previous;
+    setPending(k); setV((current) => ({ ...current, [k]: next }));
+    try { await api(path, { method: 'PATCH', body: { [k]: next } }); }
+    catch (error: any) { setV((current) => ({ ...current, [k]: previous })); run(async () => { throw error; }); }
+    finally { setPending(null); }
+  };
   return (
     <section className="card"><h2>{title}</h2>
-      {items.map(([k, label]) => <label key={k} className="row sw"><span style={{ flex: 1 }}>{label}</span><input type="checkbox" checked={!!v[k]} onChange={() => flip(k)} /></label>)}
+      {!loaded && <small className="muted">Chargement des préférences…</small>}
+      {items.map(([k, label]) => <label key={k} className="row sw"><span style={{ flex: 1 }}>{label}{pending === k && <small className="muted"> Enregistrement…</small>}</span><input type="checkbox" checked={!!v[k]} disabled={!loaded || !!pending} onChange={() => void flip(k)} /></label>)}
       {el}
     </section>
   );
@@ -82,13 +90,22 @@ function Security() {
 }
 
 function Blocked() {
-  const [l, setL] = useState<User[]>([]);
-  useEffect(() => { api<any>(E.blocked).then((r) => setL(list<User>(r))).catch(() => {}); }, []);
-  if (!l.length) return null;
+  const [l, setL] = useState<User[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(() => { setErr(''); return api<any>(E.blocked).then((r) => setL(list<User>(r))).catch((e: any) => { setL([]); setErr(e.message || 'Impossible de charger la liste des comptes bloqués.'); }); }, []);
+  useEffect(() => { void load(); }, [load]);
+  const unblock = async (u: User) => {
+    setBusy(u.id); setErr('');
+    try { await api(E.unblock(u.id), { method: 'DELETE' }); setL((current) => (current ?? []).filter((x) => x.id !== u.id)); }
+    catch (e: any) { setErr(e.message || 'Le compte n’a pas pu être débloqué.'); }
+    finally { setBusy(null); }
+  };
   return (
     <section className="card"><h2>Comptes bloqués</h2>
-      {l.map((u) => <div key={u.id} className="row"><Avatar user={u} /><span style={{ flex: 1 }}>{fullName(u)}</span>
-        <button className="btn ghost" onClick={async () => { await api(E.unblock(u.id), { method: 'DELETE' }).catch(() => {}); setL(l.filter((x) => x.id !== u.id)); }}>Débloquer</button></div>)}
+      {l === null && <small className="muted">Chargement…</small>}
+      {l?.length === 0 && !err && <small className="muted">Aucun compte bloqué.</small>}
+      {err && <small className="err" role="status">{err} <button className="btn ghost" onClick={() => void load()}>Réessayer</button></small>}
+      {l?.map((u) => <div key={u.id} className="row"><Avatar user={u} /><span style={{ flex: 1 }}>{fullName(u)}</span>
+        <button className="btn ghost" disabled={!!busy} onClick={() => void unblock(u)}>{busy === u.id ? 'Déblocage…' : 'Débloquer'}</button></div>)}
     </section>
   );
 }
