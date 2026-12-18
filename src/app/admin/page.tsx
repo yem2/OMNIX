@@ -136,6 +136,24 @@ export default function Admin() {
       await load();
     } catch (e: any) { setChErr(e.message); } finally { setChecking(false); }
   };
+  const removePersistentlyBrokenChannels = async () => {
+    const candidates = chs.filter((c) => hStatus(c) === 'broken');
+    if (!candidates.length) { setChOk('Aucune chaîne en erreur à recontrôler. Lance d’abord une analyse complète.'); return; }
+    if (typeof window !== 'undefined' && !window.confirm(`Recontrôler ${candidates.length} chaîne(s) en erreur et supprimer seulement celles qui échouent encore ?`)) return;
+    setChecking(true); setChErr(''); setChOk('');
+    try {
+      for (let i = 0; i < candidates.length; i += 40) {
+        await api(E.adminChannelHealthCheckAll, { method: 'POST', body: { ids: candidates.slice(i, i + 40).map((c) => c.id) } });
+      }
+      const latest = await api<Ch[]>(E.adminChannels);
+      const candidateIds = new Set(candidates.map((c) => c.id));
+      const stillBroken = latest.filter((c) => candidateIds.has(c.id) && hStatus(c) === 'broken');
+      for (const channel of stillBroken) await api(E.adminChannel(channel.id), { method: 'DELETE' });
+      setChs(latest.filter((c) => !stillBroken.some((broken) => broken.id === c.id)).slice().sort(sortCh));
+      setChOk(`${stillBroken.length} chaîne(s) supprimée(s) après deux contrôles en erreur. Les autres ont été conservées.`);
+    } catch (e: any) { setChErr(e?.message || 'Nettoyage impossible'); await load(); }
+    finally { setChecking(false); }
+  };
   const copyUid = () => { try { navigator.clipboard?.writeText((user as any)?.id || ''); setUidCopied(true); setTimeout(() => setUidCopied(false), 2000); } catch {} };
   const openUserDetail = async (id: string) => {
     setSelectedUserId(id); setUserDetailBusy(true); setUserDetail(null); setErr('');
@@ -317,7 +335,10 @@ export default function Admin() {
             <section className="card supervision-panel">
               <div className="supervision-heading">
                 <div><span className="plans-eyebrow">CENTRE DE CONTRÔLE</span><h2>Santé de la plateforme</h2><p className="muted">État des flux TV, accès clients et catalogue. Sélectionnez un compte pour ouvrir ses outils de maintenance.</p></div>
-                <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}><Icon n="refresh" size={16}/>{checking?'Analyse en cours…':'Analyser toutes les chaînes'}</button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn ghost" onClick={removePersistentlyBrokenChannels} disabled={checking || !brokenUnavailable.length}>Recontrôler et retirer les flux en erreur ({brokenUnavailable.length})</button>
+                  <button className="btn" onClick={checkTvAll} disabled={checking || chs.length===0}><Icon n="refresh" size={16}/>{checking?'Analyse en cours…':'Analyser toutes les chaînes'}</button>
+                </div>
               </div>
               {chErr && <p className="err" role="alert">{chErr}</p>}{chOk && <p className="supervision-scan-result" role="status">{chOk}</p>}
               <div className="supervision-stats">
