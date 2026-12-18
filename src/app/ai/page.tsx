@@ -15,12 +15,12 @@ const SUGGESTIONS = [
   'Aide',
 ];
 
-// Répondeur local (sans clé externe) : OMNIX AI présente le contenu OMNIX, pas Uniespace.
+// Répondeur local (sans clé externe) : OMNIX IA présente le contenu OMNIX.
 function reply(input: string): string {
   const q = input.toLowerCase();
   const has = (...w: string[]) => w.some((x) => q.includes(x));
   if (has('qui', 'es-tu', 'ton nom', 'présent', 'présente')) {
-    return `Je suis ${BRAND.short} AI, l’assistant officiel de ${BRAND.name}. Je t’aide à naviguer dans OMNIX, publier, appeler tes proches et regarder la TV en direct. Pose-moi tes questions !`;
+    return `Je suis ${BRAND.short} IA, l’assistant officiel de ${BRAND.name}. Je t’aide à naviguer dans OMNIX, publier, appeler tes proches et regarder la TV en direct. Pose-moi tes questions !`;
   }
   if (has('vidéo', 'video', 'reel', 'publier', 'post', 'publication', 'photo')) {
     return 'Pour publier : ouvre « Créer » (le + en haut à droite), choisis Publication, Reel ou Story, ajoute ton média et ton texte, puis publie. Les vidéos apparaissent directement dans le fil Accueil, comme sur Facebook.';
@@ -48,7 +48,7 @@ function reply(input: string): string {
 
 export default function OmnixAI() {
   const [msgs, setMsgs] = useState<Msg[]>([
-    { id: 0, from: 'ai', text: `Bonjour 👋 Je suis ${BRAND.short} AI, ton assistant sur ${BRAND.name}. Je connais le catalogue réel (chaînes TV, VOD, musique) : demande-moi par exemple « quelles chaînes sont disponibles ? » ou « quels films en VOD ? ».` },
+    { id: 0, from: 'ai', text: `Bonjour 👋 Je suis ${BRAND.short} IA, ton assistant sur ${BRAND.name}. Je connais le catalogue réel (chaînes TV, VOD, musique) : demande-moi par exemple « quelles chaînes sont disponibles ? » ou « quels films en VOD ? ».` },
   ]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export default function OmnixAI() {
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
         <span style={{ width: 44, height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg,#7c5cff,#22d3ee)', color: '#fff' }}><Icon n="spark" size={24} /></span>
         <div>
-          <b style={{ fontSize: 18 }}>{BRAND.short} AI</b>
+          <b style={{ fontSize: 18 }}>{BRAND.short} IA</b>
           <div className="muted" style={{ fontSize: 13 }}>Ton assistant OMNIX — toujours là pour t’aider</div>
         </div>
       </div>
@@ -101,7 +101,7 @@ export default function OmnixAI() {
             }}>{m.text}</div>
           </div>
         ))}
-        {busy && <div className="muted" style={{ fontSize: 13, paddingLeft: 6 }}>{BRAND.short} AI réfléchit…</div>}
+        {busy && <div className="muted" style={{ fontSize: 13, paddingLeft: 6 }}>{BRAND.short} IA réfléchit…</div>}
         <div ref={end} />
       </div>
 
@@ -112,7 +112,7 @@ export default function OmnixAI() {
       </div>
 
       <form className="ai-input" onSubmit={(e) => { e.preventDefault(); send(text); }} style={{ display: 'flex', gap: 8, padding: '10px 2px', position: 'sticky', bottom: 0, background: 'var(--bg)' }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Demande quelque chose à ${BRAND.short} AI…`} aria-label="Message" style={{ flex: 1, height: 44, borderRadius: 22, border: 0, padding: '0 16px', background: 'var(--field)' }} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Demande quelque chose à ${BRAND.short} IA…`} aria-label="Message" style={{ flex: 1, height: 44, borderRadius: 22, border: 0, padding: '0 16px', background: 'var(--field)' }} />
         <button type="submit" aria-label="Envoyer" disabled={!text.trim()} style={{ flex: 'none', width: 44, height: 44, borderRadius: '50%', border: 0, background: 'var(--grad)', color: '#fff', display: 'grid', placeItems: 'center' }}><Icon n="send" size={20} /></button>
       </form>
     </div>

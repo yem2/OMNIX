@@ -11,9 +11,9 @@ import type { Reel } from '@/lib/types';
 
 type NewsReel = { id: string; titre: string; source: string; url: string; videoId: string; publie?: string | null };
 
-type ItemProps = { r: Reel; index: number; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; onVisible: (i: number) => void };
+type ItemProps = { r: Reel; index: number; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; onVisible: (i: number) => void; onEnded: (i: number) => void };
 
-function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps) {
+function Item({ r, index, active, near, muted, setMuted, onVisible, onEnded }: ItemProps) {
   const v = useRef<HTMLVideoElement>(null); const box = useRef<HTMLElement>(null); const tap = useRef(0);
   const [liked, setLiked] = useState(!!r.likedByMe); const [n, setN] = useState(r.likeCount ?? 0);
   const [saved, setSaved] = useState(false); const [reposted, setReposted] = useState(false); const [cmt, setCmt] = useState(false); const [nc, setNc] = useState(r.commentsCount ?? 0);
@@ -50,8 +50,8 @@ function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps)
   };
   const href = `/profile/${r.author?.id}`;
   return (
-    <section ref={box} className="reel">
-      <video ref={v} src={near ? media(r.videoUrl) : undefined} poster={media(r.thumbnailUrl)} loop playsInline preload={near ? 'auto' : 'none'} onClick={click}
+    <section ref={box} className="reel" data-reel-index={index}>
+      <video ref={v} src={near ? media(r.videoUrl) : undefined} poster={media(r.thumbnailUrl)} playsInline preload={near ? 'auto' : 'none'} onEnded={() => onEnded(index)} onClick={click}
         onTimeUpdate={(e) => { const el = e.currentTarget; if (el.duration) setPct((el.currentTime / el.duration) * 100); }} />
       {paused && <div className="pp"><Icon n="play" size={64} /></div>}
       {heart && <div className="heart"><Icon n="heart" size={110} /></div>}
@@ -69,15 +69,15 @@ function Item({ r, index, active, near, muted, setMuted, onVisible }: ItemProps)
   );
 }
 
-function NewsReelCard({ item, index, onVisible }: { item: NewsReel; index: number; onVisible: (i: number) => void }) {
+function NewsReelCard({ item, index, active, onVisible }: { item: NewsReel; index: number; active: boolean; onVisible: (i: number) => void }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
     const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) onVisible(index); }, { threshold: 0.65 });
     io.observe(el); return () => io.disconnect();
   }, [index, onVisible]);
-  return <section ref={box} className="reel news-reel">
-    <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId)}?playsinline=1&rel=0`} title={`${item.source} — ${item.titre}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+  return <section ref={box} className="reel news-reel" data-reel-index={index}>
+    <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId)}?playsinline=1&rel=0&autoplay=${active ? 1 : 0}&mute=1`} title={`${item.source} — ${item.titre}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
     <div className="news-reel-overlay"><span>ACTUALITÉ · {item.source}</span><b>{item.titre}</b><a href={item.url} target="_blank" rel="noopener noreferrer">Voir la publication originale ↗</a></div>
   </section>;
 }
@@ -113,6 +113,11 @@ export default function Reels() {
   const offset = newsItems.length;
   useEffect(() => { if (more && !busy && items.length > 0 && active - offset >= items.length - 3) load(page + 1); }, [active, offset, items.length, more, busy, page, load]);
   const onVisible = useCallback((i: number) => setActive(i), []);
+  const onEnded = useCallback((i: number) => {
+    const next = document.querySelector<HTMLElement>(`[data-reel-index="${i + 1}"]`);
+    if (next) { next.scrollIntoView({ behavior: 'smooth', block: 'start' }); setActive(i + 1); }
+    else if (more && !busy) load(page + 1);
+  }, [more, busy, load, page]);
   // Actualisation automatique : nouveau tirage au retour dans l'app (2 min) et toutes les 3 min si on est au début
   const reload = useCallback(() => {
     seed.current = String(Date.now()); last.current = Date.now();
@@ -130,8 +135,8 @@ export default function Reels() {
   return (
     <div className="tt" ref={box}>
       <button className="mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Activer le son' : 'Couper le son'}><Icon n={muted ? 'mute' : 'volume'} size={20} /></button>
-      {newsItems.map((item, i) => <NewsReelCard key={item.id} item={item} index={i} onVisible={onVisible} />)}
-      {items.map((r, i) => <Item key={r.id} r={r} index={i + offset} active={i + offset === active} near={Math.abs(i + offset - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} />)}
+      {newsItems.map((item, i) => <NewsReelCard key={item.id} item={item} index={i} active={active === i} onVisible={onVisible} />)}
+      {items.map((r, i) => <Item key={r.id} r={r} index={i + offset} active={i + offset === active} near={Math.abs(i + offset - active) <= 1} muted={muted} setMuted={setMuted} onVisible={onVisible} onEnded={onEnded} />)}
       {items.length === 0 && <div className="empty">{err || (busy ? 'Chargement…' : 'Aucun reel pour le moment.')}</div>}
     </div>
   );

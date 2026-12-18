@@ -29,6 +29,7 @@ export default function News() {
   const [src, setSrc] = useState('');
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
+  const [selected, setSelected] = useState<Item | null>(null);
 
   const load = () => {
     setErr('');
@@ -44,7 +45,7 @@ export default function News() {
     <>
       <h1>Actualités</h1>
       <p className="muted" style={{ fontSize: 13, marginTop: -4 }}>
-        Articles et vidéos récents d’Africanews, RFI Afrique, France 24, BBC Afrique, Équinoxe TV et Canal 2 International. Les publications vidéo ouvrent la chaîne officielle.
+        Articles et vidéos récents d’Africanews, RFI Afrique, France 24, BBC Afrique, Équinoxe TV et Canal 2 International. Les contenus restent dans OMNIX.
       </p>
       <div className="tabs" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
         <button className={rub === '' ? 'on' : ''} onClick={() => setRub('')}>Tout</button>
@@ -63,16 +64,24 @@ export default function News() {
       {items && items.length === 0 && !err && <p className="muted">Aucune actualité disponible pour l’instant.</p>}
       <div style={{ display: 'grid', gap: 10 }}>
         {filtered.map((it) => (
-          <a key={it.id} href={it.url} target="_blank" rel="noreferrer noopener" className="card row" style={{ alignItems: 'flex-start', gap: 12, textDecoration: 'none' }}>
+          <button key={it.id} type="button" onClick={() => setSelected(it)} className="card row" style={{ width: '100%', textAlign: 'left', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
             {it.image && <img src={it.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: 84, height: 60, objectFit: 'cover', borderRadius: 8, flex: '0 0 auto', background: 'var(--field)' }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <b style={{ fontSize: 14, display: 'block', lineHeight: 1.3 }}>{it.titre}</b>
               {it.resume && <small className="muted" style={{ display: 'block', marginTop: 2 }}>{it.resume.slice(0, 220)}{it.resume.length > 220 ? '…' : ''}</small>}
               <small className="muted" style={{ fontSize: 11 }}>{it.source} · {it.rubrique}{it.publie ? ` · ${agoNews(it.publie)}` : ''}</small>
             </div>
-          </a>
+          </button>
         ))}
       </div>
+      {selected && <div className="sheet" role="dialog" aria-modal="true" aria-label={selected.titre} onClick={() => setSelected(null)}><div className="sheet-in news-reader" onClick={(e) => e.stopPropagation()}>
+        <button className="btn ghost" style={{ justifySelf: 'end' }} onClick={() => setSelected(null)}>Fermer ✕</button>
+        {selected.videoId && <div className="home-news-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(selected.videoId)}?autoplay=1&mute=1&playsinline=1&rel=0`} title={`${selected.source} — ${selected.titre}`} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>}
+        {selected.image && !selected.videoId && <img src={selected.image} alt="" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 12 }} />}
+        <h2>{selected.titre}</h2><small className="muted">{selected.source} · {selected.rubrique}{selected.publie ? ` · ${agoNews(selected.publie)}` : ''}</small>
+        <p className="news-reader-copy">{(selected.resume || 'Aucun résumé n’est disponible pour cette publication.').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')}</p>
+        {!selected.videoId && <small className="muted">Résumé du flux éditorial affiché dans OMNIX. L’article complet n’est pas disponible en lecture intégrée par cette source.</small>}
+      </div></div>}
     </>
   );
 }

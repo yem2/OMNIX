@@ -32,7 +32,7 @@ export const NAV_GROUPS: NavigationGroup[] = [
       { href: '/market', label: 'Marketplace', icon: 'store' },
       { href: '/communities', label: 'Jeux & communautés', icon: 'game' },
       { href: '/files', label: 'Stockage personnel', icon: 'folder' },
-      { href: '/ai', label: 'OMNIX AI', icon: 'spark' },
+      { href: '/ai', label: 'OMNIX IA', icon: 'spark' },
     ],
   },
   {

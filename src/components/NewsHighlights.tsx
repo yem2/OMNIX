@@ -50,16 +50,16 @@ export default function NewsHighlights() {
       </div>
       {videos.length > 0 && <div className="home-news-videos">{videos.map((item) => (
         <article className="home-news-video" key={item.id}>
-          <div className="home-news-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId!)}`} title={`${item.source} — ${item.titre}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
-          <div className="home-news-copy"><b>{item.titre}</b><small>{item.source} · {item.rubrique}{relative(item.publie) ? ` · il y a ${relative(item.publie)}` : ''}</small><a href={item.url} target="_blank" rel="noopener noreferrer">Ouvrir sur YouTube ↗</a></div>
+          <div className="home-news-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.videoId!)}?autoplay=1&mute=1&playsinline=1&rel=0`} title={`${item.source} — ${item.titre}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
+          <div className="home-news-copy"><b>{item.titre}</b><small>{item.source} · {item.rubrique}{relative(item.publie) ? ` · il y a ${relative(item.publie)}` : ''}</small><Link href="/news">Lire dans OMNIX</Link></div>
         </article>
       ))}</div>}
       {!!articles.length && <div className="home-news-list">{articles.map((item) => (
-        <a className="home-news-article" key={item.id} href={item.url} target="_blank" rel="noopener noreferrer">
+        <Link className="home-news-article" key={item.id} href="/news">
           {item.image && <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
           <span><b>{item.titre}</b><small>{item.source} · {item.rubrique}{relative(item.publie) ? ` · il y a ${relative(item.publie)}` : ''}</small></span>
           <Icon n="chevron" size={16} />
-        </a>
+        </Link>
       ))}</div>}
       {!items.length && (busy || message) && <p className="home-news-state">{busy ? 'Chargement des dernières informations…' : message}</p>}
       {updated && <small className="home-news-updated">Flux actualisés · {new Date(updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small>}

@@ -79,10 +79,16 @@ export async function api<T = any>(path: string, opts: Opts = {}, retry = true):
 
 /** Accepte un tableau brut ou un objet paginé { items | data | messages }. */
 export function list<T>(r: any): T[] { return Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.messages ?? []); }
-export const fullName = (u?: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Utilisateur';
+export const fullName = (u?: { firstName?: string; lastName?: string } | null) => {
+  const name = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Utilisateur';
+  return /^UIA$/i.test(name) ? 'OIA' : name;
+};
 const MEDIA = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || 'https://unie.space';
 export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
-export const handle = (u?: { username?: string; firstName?: string } | null) => '@' + String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
+export const handle = (u?: { username?: string; firstName?: string } | null) => {
+  const value = String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
+  return '@' + (value === 'uia' ? 'oia' : value);
+};
 export const ago = (iso?: string) => {
   if (!iso) return ''; const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'à l’instant'; if (s < 3600) return Math.floor(s / 60) + ' min';
