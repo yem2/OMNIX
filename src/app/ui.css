@@ -468,3 +468,41 @@ fieldset {
 .home-ssr-intro{margin:0 0 12px;padding:12px 15px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(115deg,rgba(124,92,255,.11),rgba(34,211,238,.08))}.home-ssr-intro h1{margin:0 0 3px;font-size:19px;line-height:1.25}.home-ssr-intro p{margin:0;color:var(--mut);font-size:11px;line-height:1.45}
 .cover{position:relative}.profile-photo-button{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.32);border-radius:9px;padding:8px 11px;background:rgba(12,14,25,.7);color:#fff;font-size:12px;font-weight:700;cursor:pointer}.cover-photo-button{position:absolute;right:12px;bottom:12px}.profile-avatar-upload{position:relative;display:block;width:max-content;border-radius:50%;cursor:pointer}.profile-avatar-upload:after{content:'📷';position:absolute;right:1px;bottom:2px;display:grid;place-items:center;width:27px;height:27px;border:2px solid var(--card);border-radius:50%;background:var(--a);color:#fff;font-size:13px}.profile-avatar-upload input:disabled+span{opacity:.5}
 .plus-duration{margin:0 0 8px;color:var(--a);font-size:13px;font-weight:800}.plan-card .plan-term{margin:8px 0;color:var(--mut);font-size:11px;line-height:1.45}.plus-term{margin:7px 0;color:var(--mut);font-size:11px;line-height:1.45}.plus-policy{display:grid;gap:12px;margin-top:4px}.plus-policy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.plus-policy-grid .card{padding:16px}.plus-policy-grid h3{margin:0 0 9px;font-size:14px}.plus-policy-grid ul{margin:0;padding-left:18px;color:var(--mut);font-size:11px;line-height:1.55}.plus-policy-grid li+li{margin-top:6px}@media(max-width:900px){.plus-policy-grid{grid-template-columns:1fr}}
+
+/* Responsive hardening: prevent wide children and long content from forcing
+   page-level horizontal scrolling across phones, tablets and desktop windows. */
+:where(.shell,.plain,.admin-mode),
+:where(.shell,.plain,.admin-mode) main,
+:where(.shell,.plain,.admin-mode) main > *,
+:where(.shell,.plain,.admin-mode) :where(section,article,form,fieldset,header,footer,nav,aside) {
+  min-width: 0;
+  max-width: 100%;
+}
+:where(.shell,.plain,.admin-mode) :where(p,h1,h2,h3,h4,small,b,strong,a,button,label,code,pre) {
+  overflow-wrap: anywhere;
+}
+:where(.shell,.plain,.admin-mode) :where(img,video,iframe,canvas,svg) { max-width: 100%; }
+:where(.shell,.plain,.admin-mode) main :where(input,textarea,select) { min-width: 0; max-width: 100%; }
+:where(.shell,.plain,.admin-mode) main :where(pre,.table-wrap,.table-responsive) {
+  max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+}
+@media (max-width: 899px) {
+  .shell { width: 100%; min-width: 0; padding-inline: 0; }
+  .shell main { width: 100%; min-width: 0; padding-inline: clamp(8px,2.5vw,14px); }
+  .admin-mode > main { width: 100%; min-width: 0; padding-inline: clamp(8px,2.5vw,14px); }
+  .aconsole,.acmain,.acside { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .shell main :where(button,.btn) { max-width: 100%; white-space: normal; }
+  .shell main :where(.row,.achead,.plus-section-heading,.home-news-heading) { flex-wrap: wrap; }
+  .shell main table { display: block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .shell main :where(input,textarea,select) { font-size: max(16px,1em); }
+  .shell main :where(.btn,.rbtn) { min-height: 40px; }
+  .shell .bar a { min-width: 0; font-size: clamp(9px,2.8vw,11px); }
+}
+@media (max-width: 380px) {
+  .shell main { padding-inline: 8px; }
+  .shell main :where(.card,.games-stage) { padding: 12px; }
+  .shell .bar a { font-size: 9px; }
+  .shell main .games-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
