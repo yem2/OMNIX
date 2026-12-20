@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '@/components/Icons';
 import Player from '@/components/Player';
 import { proxied } from '@/lib/stream';
-import { api, list, media } from '@/lib/api';
+import { api, isDisallowedRemoteUrl, list, media } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 import { parseM3U, type Channel } from '@/lib/m3u';
@@ -38,6 +38,7 @@ export default function Iptv() {
   const load = async () => {
     setBusy(true); setErr('');
     try {
+      if (isDisallowedRemoteUrl(url.trim())) throw new Error('Cette source de flux est bloquée.');
       const r = await fetch(url.trim()); if (!r.ok) throw new Error('HTTP ' + r.status);
       const ch = parseM3U(await r.text()); if (!ch.length) throw new Error('Aucune chaîne trouvée.'); save(ch, url.trim());
     } catch (e: any) { setErr((e.message || 'Erreur') + ' — si le serveur refuse (CORS), téléchargez le fichier .m3u puis importez-le.'); }
@@ -49,6 +50,7 @@ export default function Iptv() {
   };
   const play = async (c: Channel) => {
     setErr('');
+    if (isDisallowedRemoteUrl(c.url)) { setErr('Cette source de flux est bloquée.'); return; }
     if (tab === 'omnix') {
       try { const r = await api<any>(E.tvResolve, { body: { playUrl: c.url } }); setNow({ name: c.name, src: r?.url || c.url, ch: c }); } catch (e: any) { setErr(e.message); }
     } else setNow({ name: c.name, src: c.url, ch: c });

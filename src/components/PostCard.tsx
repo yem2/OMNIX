@@ -67,9 +67,9 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
         <span>{nc} commentaire{nc > 1 ? 's' : ''}</span>
       </div>
       <div className="bar2">
-        <button className={liked ? 'on' : ''} onClick={like}><Icon n="like" size={20} /> J’aime</button>
-        <button className={open ? 'on' : ''} onClick={() => setOpen((o) => !o)}><Icon n="comment" size={20} /> Commenter</button>
-        <button className={saved ? 'on' : ''} onClick={save}><Icon n="bookmark" size={20} /> {saved ? 'Enregistré' : 'Enregistrer'}</button>
+          <button type="button" className={liked ? 'on' : ''} aria-pressed={liked} onClick={like}><Icon n="like" size={20} /> J’aime</button>
+          <button type="button" className={open ? 'on' : ''} aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon n="comment" size={20} /> Commenter</button>
+          <button type="button" className={saved ? 'on' : ''} aria-pressed={saved} onClick={save}><Icon n="bookmark" size={20} /> {saved ? 'Enregistré' : 'Enregistrer'}</button>
       </div>
       {open && <Comments kind="post" id={post.id} onCount={setNc} />}
     </article>

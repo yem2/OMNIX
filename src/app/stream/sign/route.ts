@@ -1,25 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { assertPublic } from '@/lib/ssrf';
 import { signedPath } from '@/lib/sign';
+import { cookieNames, currentAccount } from '@/lib/server/auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Signe une URL de flux pour l'utilisateur connecté (le jeton est vérifié auprès du backend). */
 export async function POST(req: NextRequest) {
   if (!process.env.STREAM_SECRET) return NextResponse.json({ error: 'not configured' }, { status: 503 });
-  const auth = req.headers.get('authorization') || '';
-  if (!auth.startsWith('Bearer ')) return NextResponse.json({ error: 'auth' }, { status: 401 });
-  const origin = process.env.API_ORIGIN || 'https://unie.space';
-  const fwd: Record<string, string> = { Authorization: auth, Accept: 'application/json' };
-  for (const k of ['user-agent', 'accept-language', 'origin', 'referer']) { const v = req.headers.get(k); if (v) fwd[k] = v; }
-  const me = await fetch(origin + '/api/users/me', { headers: fwd, cache: 'no-store' }).catch((e) => { console.error('sign: users/me injoignable', e?.message); return null; });
-  if (!me || !me.ok) { console.error('sign: users/me statut', me?.status); return NextResponse.json({ error: 'auth', upstream: me?.status ?? 0 }, { status: 401 }); }
+  const source = req.headers.get('origin') || req.headers.get('referer');
   try {
+    if (!source || new URL(source).origin !== req.nextUrl.origin || req.headers.get('x-omnix-csrf') !== 'same-origin') {
+      return NextResponse.json({ error: 'origin' }, { status: 403 });
+    }
+  } catch { return NextResponse.json({ error: 'origin' }, { status: 403 }); }
+  try {
+    await currentAccount(req.cookies.get(cookieNames().access)?.value);
     const { url } = await req.json();
     await assertPublic(url);
-    return NextResponse.json({ url: signedPath(url) });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || 'url invalide' }, { status: 400 });
+    return NextResponse.json({ url: signedPath(url) }, { headers: { 'Cache-Control': 'no-store, private' } });
+  } catch (error: any) {
+    const status = Number.isInteger(error?.status) ? error.status : error?.name === 'AuthError' ? 401 : 400;
+    return NextResponse.json({ error: status === 401 ? 'auth' : error?.message || 'url invalide' }, { status });
   }
 }

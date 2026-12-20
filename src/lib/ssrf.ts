@@ -16,8 +16,8 @@ function isPrivate(ip: string): boolean {
 export async function assertPublic(raw: string): Promise<URL> {
   const u = new URL(raw);
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocole refusé');
-  const h = u.hostname.replace(/^\[|\]$/g, '');
-  if (/^localhost$|\.local$|\.internal$/i.test(h)) throw new Error('hôte refusé');
+  const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (h === 'unie.space' || h.endsWith('.unie.space') || /^localhost$|\.local$|\.internal$/i.test(h)) throw new Error('hôte refusé');
   const ips = net.isIP(h) ? [h] : (await dns.lookup(h, { all: true })).map((a) => a.address);
   if (!ips.length || ips.some(isPrivate)) throw new Error('adresse refusée');
   return u;

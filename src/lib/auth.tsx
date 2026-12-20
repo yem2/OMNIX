@@ -27,11 +27,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
-    if (!session.access()) { setUser(null); setLoading(false); return; }
+    setLoading(true);
     try { setUser(await api<User>(E.me)); } catch { setUser(null); }
-    setLoading(false);
+    finally { setLoading(false); }
   }, []);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    session.clear();
+    const expired = () => setUser(null);
+    window.addEventListener('omnix:auth-expired', expired);
+    void reload();
+    return () => window.removeEventListener('omnix:auth-expired', expired);
+  }, [reload]);
   const finish = async (r: any) => { session.save(r.accessToken, r.refreshToken); if (r.user) setUser(r.user); else await reload(); };
   const login = async (email: string, password: string) => {
     const r = await api<any>(E.login, { body: { email, password } });
@@ -40,7 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
   const mfa = async (mfaToken: string, code: string) => { await finish(await api<any>(E.mfa, { body: { mfaToken, code } })); };
   const logout = async () => {
-    try { await api(E.logout, { body: { refreshToken: session.refresh() } }); } catch {}
+    try { await api(E.logout, { body: {} }); } catch {}
     session.clear(); setUser(null);
   };
   const register = async (body: Record<string, unknown>) => { const r = await api<any>(E.register, { body }); await finish(r); return { verificationRequired: !!r.verificationRequired }; };

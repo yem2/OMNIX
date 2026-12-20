@@ -40,7 +40,7 @@ export default function Register() {
       <input placeholder="Prénom" value={f.firstName} onChange={set('firstName')} required />
       <input placeholder="Nom" value={f.lastName} onChange={set('lastName')} required />
       <input type="email" autoComplete="email" placeholder="E-mail" value={f.email} onChange={set('email')} required />
-      <input type="password" autoComplete="new-password" minLength={8} placeholder="Mot de passe (8+ caractères)" value={f.password} onChange={set('password')} required />
+      <input type="password" autoComplete="new-password" minLength={12} placeholder="Mot de passe (12+ caractères)" value={f.password} onChange={set('password')} required />
       <input type="date" aria-label="Date de naissance" value={f.birthDate} onChange={set('birthDate')} required />
       <select value={f.gender} onChange={set('gender')} aria-label="Genre"><option value="">Genre (facultatif)</option><option value="homme">Homme</option><option value="femme">Femme</option></select>
       <input type="tel" placeholder="Téléphone (facultatif)" value={f.phone} onChange={set('phone')} />

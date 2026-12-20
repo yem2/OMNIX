@@ -1,7 +1,7 @@
 # OMNIX – The Digital Universe (Jores)
 
 Application web progressive (PWA) : réseau social, reels, messages, stories et TV en direct.
-Auteur : **YEMTE NOUBISSIE JORES**. Next.js 14 (App Router) + TypeScript, installable sur téléphone, tablette et ordinateur.
+Auteur : **YEMTE NOUBISSIE JORES**. Next.js 16 (App Router) + React 19 + TypeScript, installable sur téléphone, tablette et ordinateur.
 
 ## Démarrer
 
@@ -11,8 +11,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Variables : `API_ORIGIN`, `NEXT_PUBLIC_MEDIA_ORIGIN`, `STREAM_SECRET` (chaîne aléatoire, `openssl rand -hex 32`).
-Déploiement : pousser sur GitHub, importer le dépôt dans Vercel, renseigner ces variables.
+Le frontend n'inclut pas le backend ni le schéma de base. Sans `API_ORIGIN` dédié, les appels API restent locaux et échouent sans backend ; l'origine tierce historique est explicitement bloquée. En production, configure uniquement l'origine HTTPS de ton propre backend et `STREAM_SECRET` dans le coffre Vercel. Ne renseigne pas `NEXT_PUBLIC_MEDIA_ORIGIN` vers un service tiers non contrôlé. Les previews ne doivent pointer que vers un backend et une base de test distincts.
 
 ## TV en direct
 
@@ -25,7 +24,7 @@ Les chemins et verbes HTTP viennent de l'APK. Les noms de champs d'envoi de fich
 ## Nouveau dans cette mise à jour
 
 - **Langue (i18n)** : `src/lib/i18n.ts` + `src/lib/locales/*.json` (fr/en/es/pt/ar pour l'instant — l'APK a 88 langues de ressources Android, pas directement réutilisables ici ; ajoute un fichier JSON par langue pour étendre). L'en-tête `X-Request-Lang` (vu dans le dex) est maintenant envoyé sur chaque appel API.
-- **Notifications push (Firebase)** : `src/lib/firebase.ts` + `public/firebase-messaging-sw.js`, activable depuis Réglages. Nécessite `npm i` (ajoute `firebase`) et les variables `NEXT_PUBLIC_FIREBASE_*` dans `.env.local` — **remplace les identifiants Firebase par ceux de ton propre projet avant la prod** (voir la note dans `.env.example`), ceux trouvés dans `base.apk` appartiennent au projet `uniespace-6ee1d` d'origine.
+- **Notifications push** : désactivées jusqu'à la configuration d'un fournisseur contrôlé par OMNIX. Le worker push historique a été neutralisé ; aucun SDK ni identifiant Firebase tiers n'est livré.
 - **Temps réel (Socket.IO)** : `src/lib/realtime.ts`, connexion automatique une fois connecté (variable `NEXT_PUBLIC_REALTIME_URL`). Les noms d'événements (`notification`, `message`, …) sont déduits des chemins `/socket.io`/`/engine.io` du dex, pas confirmés — à ajuster avec ton backend.
 - **Appels (scaffold)** : `src/lib/calls.ts` pose la connexion WebSocket `/ws/calls/` + WebRTC et un bandeau d'appel entrant, mais le protocole exact de signalisation n'est pas visible dans les chaînes extraites. C'est une base à brancher, pas une implémentation terminée.
 

@@ -59,7 +59,7 @@ h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px}
 @keyframes fill{to{background-size:100% 100%}}
 .viewer .top{position:absolute;top:calc(20px + env(safe-area-inset-top));left:12px;right:12px;height:auto;z-index:2;background:none;border:0;box-shadow:none;color:#fff;justify-content:flex-start;gap:8px;padding:0}
 .viewer .top button{margin-left:auto;background:none;border:0;color:#fff;font-size:22px;cursor:pointer}
-.viewer .tap{position:absolute;top:60px;bottom:0;width:35%}.viewer .tap.l{left:0}.viewer .tap.r{right:0;width:65%}
+.viewer .tap{position:absolute;top:60px;bottom:0;width:35%;padding:0;border:0;background:transparent;cursor:pointer}.viewer .tap.l{left:0}.viewer .tap.r{right:0;width:65%}.viewer .tap:focus-visible,.viewer .top button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .tabs{display:flex;gap:6px}.tabs button{flex:1;padding:9px;border-radius:8px;border:0;background:var(--hov);cursor:pointer;color:var(--mut);font-weight:600}.tabs button.on{background:var(--a);color:#fff}
 .chat{display:flex;flex-direction:column;gap:6px;padding-bottom:70px}
 .bub{max-width:80%;padding:8px 12px;border-radius:18px;background:var(--hov);align-self:flex-start;white-space:pre-wrap;word-break:break-word}

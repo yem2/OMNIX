@@ -1,4 +1,4 @@
-/* ===== OMNIX – interface façon « Uniespace PC » : barre latérale, fil central, colonne de droite ===== */
+/* ===== OMNIX – interface réseau social : barre latérale, fil central, colonne de droite ===== */
 :root{--bg:#f6f4fd;--card:#fff;--line:#ebe7f6;--field:#f1eff9;--txt:#14112b;--mut:#7a7694;--a:#6a35f0;--hov:#eeebf9;--grad:linear-gradient(90deg,#9b2cf0,#4f35f2);--sh:0 2px 14px rgba(76,48,160,.07);--side:196px;--railw:262px;--font:'Poppins','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif}
 @media(min-width:1280px){:root{--side:236px;--railw:320px}}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#120f1f;--card:#1c1830;--line:#2e2946;--field:#27223d;--txt:#ece9fa;--mut:#a29dc0;--a:#8a63ff;--hov:#2b2645;--sh:none}}
@@ -27,6 +27,21 @@ html,body{font-family:var(--font)}
 .addst .cam{position:relative;width:40px;height:40px;border-radius:12px;background:var(--grad);color:#fff;display:grid;place-items:center}
 .addst .cam i{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;border-radius:50%;background:#2d6bff;border:2px solid var(--card);display:grid;place-items:center}
 .nost{color:var(--mut);font-size:11px;padding-left:6px}
+
+/* Fil d'actualité : filtres explicites, chargement progressif et états accessibles. */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.feed-header{display:flex;align-items:center;gap:10px;margin:4px 0 12px}
+.feed-tabs{display:flex;flex:1;gap:8px;padding:4px;border-radius:14px;background:var(--card);box-shadow:var(--sh)}
+.feed-tabs button{flex:1;min-height:40px;padding:8px 12px;border:0;border-radius:10px;background:transparent;color:var(--mut);font:inherit;font-weight:650;cursor:pointer}
+.feed-tabs button:hover{background:var(--hov);color:var(--txt)}
+.feed-tabs button.on{background:var(--hov);color:var(--a)}
+.feed-refresh{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;border-radius:13px;background:var(--card);color:var(--a);box-shadow:var(--sh);cursor:pointer}
+.feed-refresh:hover{background:var(--hov)}.feed-refresh:disabled{opacity:.55;cursor:wait}
+.feed-loading,.feed-end{text-align:center;padding:16px}
+.feed-sentinel{display:grid;place-items:center;min-height:64px;padding:10px}
+.feed-empty,.feed-error{padding:20px;margin:12px 0;text-align:center}
+.feed-empty h2{margin:0 0 8px;font-size:18px}.feed-empty p,.feed-error p{color:var(--mut);line-height:1.5}
+.feed-empty .btn,.feed-error .btn{display:inline-flex;align-items:center;justify-content:center;margin:8px auto}
 
 /* publications */
 .post{overflow:visible}

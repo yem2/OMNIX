@@ -1,10 +1,9 @@
-import { session } from './api';
-
-/** Demande au serveur une URL signée /stream?… qui relaie le flux en https (contourne http et CORS). */
+/** Demande une URL signée au serveur via session-cookie HttpOnly same-origin. */
 export async function proxied(url: string): Promise<string> {
   const r = await fetch('/stream/sign', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (session.access() ?? '') },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-OMNIX-CSRF': 'same-origin' },
     body: JSON.stringify({ url }),
   });
   if (!r.ok) {
