@@ -1,0 +1,30 @@
+services:
+  omnix:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        API_ORIGIN: ${API_ORIGIN:-https://unie.space}
+        NEXT_PUBLIC_MEDIA_ORIGIN: ${NEXT_PUBLIC_MEDIA_ORIGIN:-https://unie.space}
+    image: omnix-web:local
+    container_name: omnix-web
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${OMNIX_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      # Add required production values in .env (never commit secrets).
+      ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      API_ORIGIN: ${API_ORIGIN:-}
+      NEXT_PUBLIC_MEDIA_ORIGIN: ${NEXT_PUBLIC_MEDIA_ORIGIN:-}
+      STREAM_SECRET: ${STREAM_SECRET:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

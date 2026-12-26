@@ -1,0 +1,8 @@
+html[data-text-scale="large"]{font-size:112.5%}
+html[data-text-scale="larger"]{font-size:125%}
+html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-motion="reduced"] *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+html[data-contrast="high"]{--line:#626262;--mut:#454545}
+@media(prefers-color-scheme:dark){html[data-contrast="high"]{--line:#a1a1aa;--mut:#e4e4e7}}
+html[data-contrast="high"] :focus-visible{outline:3px solid var(--a)!important;outline-offset:2px!important}
+html[data-contrast="high"] .btn.ghost{border:1px solid var(--line)}
+html[data-contrast="high"] .muted{opacity:1}
