@@ -1,0 +1,33 @@
+{
+  "name": "omnix-web",
+  "version": "0.1.0",
+  "private": true,
+  "author": "YEMTE NOUBISSIE JORES",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "omnix-api": "node server/api.mjs"
+  },
+  "dependencies": {
+    "firebase": "^10.14.1",
+    "hls.js": "^1.5.15",
+    "next": "^15.5.31",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.7.5",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "typescript": "^5.5.4"
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
+    "undici": "^6.29.1",
+    "@grpc/grpc-js": "^1.14.7"
+  }
+}
