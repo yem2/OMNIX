@@ -1,0 +1,21 @@
+Fichier : src/app/api/auth/register/route.ts (celui du backend réécrit sur Neon)
+
+AVANT :
+  const { email, password, username } = await req.json().catch(() => ({}));
+  ...
+  const [user] = await sql`
+    INSERT INTO users (email, password_hash, username)
+    VALUES (${email}, ${passwordHash}, ${username})
+    RETURNING id, email, username, is_plus
+  `;
+
+APRÈS :
+  const { email, password, username, phone } = await req.json().catch(() => ({}));
+  ...
+  const [user] = await sql`
+    INSERT INTO users (email, password_hash, username, phone)
+    VALUES (${email}, ${passwordHash}, ${username}, ${phone ?? null})
+    RETURNING id, email, username, is_plus
+  `;
+
+(La colonne `phone` a déjà été ajoutée à la table `users` sur Neon.)
