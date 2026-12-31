@@ -524,12 +524,51 @@ function detectVod(raw, items) {
  * @param {string} text
  * @param {{ cleanChannelInput: Function, assertPublicHost: Function, cleanVodInput: Function, normName: Function, DEFAULT_CHANNELS?: any[], VOD_CATEGORIES?: string[] }} H
  */
+/** Actions à fort impact : jamais exécutées sans confirmation explicite. */
+function isSensitive(part) {
+  const t = norm(part);
+  if (/\b(supprime[rz]?|supprimer|efface[rz]?|effacer|delete|remove)\b/.test(t) && /\b(cha[iî]ne|vod|film|s[ée]rie|oeuvre|œuvre|album|musique|compte|utilisateur|demande)\b/.test(t)) return true;
+  if (/\b(retire[rz]?|retirer|enleve[rz]?|enlever)\b/.test(t) && /\b(vod|film|oeuvre|œuvre|album|musique)\b/.test(t)) return true;
+  if (/\b(suspend\w*|bloque[rz]?|bloquer)\b/.test(t) && /\b(compte|utilisateur|client)\b/.test(t)) return true;
+  if (/\b(diffuse[rz]?|diffuser|broadcast|annonce[rz]?|annoncer|previens?|prevenir)\b/.test(t) && !/\b(liste|montre|affiche|voir)\b/.test(t)) return true;
+  if (/\bmaintenance\b/.test(t) && /\b(active[rz]?|activer|mets?|mettre|passe[rz]?|allume[rz]?|enable|on)\b/.test(t) && !/\b(desactive[rz]?|desactiver|coupe[rz]?|off)\b/.test(t)) return true;
+  return false;
+}
+
+const PENDING = 'agent_pending';
+const pendingId = (ctx) => 'uid-' + String(ctx?.uid || 'anonymous');
+
+/**
+ * Exécute une demande. Les actions sensibles sont mises en attente et ne
+ * s'exécutent qu'après une réponse explicite « oui » ; « non » les annule.
+ */
 export async function runAgent(store, ctx, text, H) {
   const raw = String(text || '').trim();
   if (!raw) return null;
+
+  // 1) Réponse à une confirmation en attente.
+  const tn = norm(raw).replace(/[.!?\s]+$/g, '');
+  if (/^(oui|ok|confirme[rz]?|je confirme|valide|go|vas[- ]y|c est bon)$/.test(tn) || /^(non|annule[rz]?|annulation|stop|laisse tomber)$/.test(tn)) {
+    const pend = await store.docGet(PENDING, pendingId(ctx));
+    if (!pend || !pend.part) return { ok: false, output: 'Aucune action en attente de confirmation.' };
+    await store.docDelete(PENDING, pendingId(ctx));
+    if (/^(non|annule|annuler|annulez|annulle|stop|laisse)/.test(tn)) {
+      return { ok: true, output: `Action annulée : « ${pend.part} ».` };
+    }
+    const r = await handleOne(store, ctx, pend.part, H);
+    if (!r) return { ok: false, output: 'Action en attente non reconnue, rien n’a été exécuté.' };
+    return { ok: r.ok !== false, output: r.output || '', actions: r.action ? [r.action] : (r.actions || []) };
+  }
+
   const parts = splitInstructions(raw);
   const outs = []; const actions = []; let okAll = true; let handled = false;
   for (const part of parts) {
+    if (isSensitive(part)) {
+      await store.docPut(PENDING, pendingId(ctx), { part, at: new Date().toISOString() });
+      handled = true;
+      outs.push(`⚠ Action sensible en attente : « ${part} ».\n  Réponds « oui » pour l’exécuter, ou « non » pour l’annuler.`);
+      break;
+    }
     let r = null;
     try { r = await handleOne(store, ctx, part, H); }
     catch (e) {
