@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import PhoneField, { validatePhone, defaultPhoneValue, type PhoneValue } from './PhoneField';
@@ -191,6 +192,9 @@ export default function AuthForm() {
             autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
           />
           {touched.password && passwordError && <p className={styles.errorText}>{passwordError}</p>}
+          {mode === 'login' && (
+            <Link href="/forgot" className={styles.forgot}>Mot de passe oublié ?</Link>
+          )}
         </div>
 
         {mode === 'register' && (

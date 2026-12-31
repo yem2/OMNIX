@@ -22,25 +22,10 @@
 }
 
 .logo {
-  display: inline-block;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 26px;
-  letter-spacing: 0.02em;
-  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  display: block;
+  width: 260px;
+  height: auto;
   margin-bottom: 48px;
-  /* Extrusion en couches pour un rendu 3D, dans le dégradé de la marque. */
-  text-shadow:
-    1px 1px 0 #9b5cf0,
-    2px 2px 0 #8d64ec,
-    3px 3px 0 #7f6ce8,
-    4px 4px 0 #7174e4,
-    5px 5px 0 #637ce0,
-    6px 6px 0 #5584dc,
-    7px 7px 12px rgba(0, 0, 0, 0.45);
 }
 
 .headline {

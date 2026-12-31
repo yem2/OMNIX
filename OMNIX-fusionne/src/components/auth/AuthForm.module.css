@@ -190,3 +190,13 @@
 .countryOption:hover { background: var(--surface); }
 .countryName { flex: 1; }
 .countryCode { color: var(--text-muted); }
+
+.forgot {
+  align-self: flex-end;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-solid);
+  text-decoration: none;
+}
+.forgot:hover { text-decoration: underline; }

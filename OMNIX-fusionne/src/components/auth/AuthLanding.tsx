@@ -12,7 +12,7 @@ export default function AuthLanding() {
       <div className={styles.glow} aria-hidden="true" />
 
       <div className={styles.content}>
-        <div className={styles.logo}>OMNIX</div>
+        <img className={styles.logo} src="/logo.svg" alt="OMNIX" width={260} height={60} />
 
         <h1 className={styles.headline}>
           Un seul endroit pour rester connecté<span className={styles.dot}>.</span>
