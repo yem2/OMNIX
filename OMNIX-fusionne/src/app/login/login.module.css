@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+.authPage {
+  --bg: #0b0b14;
+  --surface: #15141f;
+  --surface-raised: #1c1a2a;
+  --border: #2a2740;
+  --text: #f1f0f5;
+  --text-muted: #9492ab;
+  --text-faint: #605c78;
+
+  --accent-a: #a855f7;
+  --accent-b: #3b82f6;
+  --accent-solid: #8b5cf6;
+  --accent-contrast: #ffffff;
+  --error: #f43f5e;
+  --error-bg: rgba(244, 63, 94, 0.1);
+
+  --font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --field-h: 50px;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+}
+
+.authPage, .authPage * { box-sizing: border-box; }
+
+@media (max-width: 880px) {
+  .authPage { grid-template-columns: 1fr; }
+}
