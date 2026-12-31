@@ -3,6 +3,7 @@ import './globals.css';
 import './extra.css';
 import './ui.css';
 import './a11y.css';
+import './responsive.css';
 import Providers from '@/components/Providers';
 import Shell from '@/components/Shell';
 import { BRAND } from '@/lib/brand';

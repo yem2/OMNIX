@@ -303,9 +303,9 @@ export default function Admin() {
     { id: 'broadcasts', label: 'Annonces', icon: 'fire' },
     { id: 'plans', label: 'Offres OMNIX Plus', icon: 'crown' },
     { id: 'settings', label: 'Paramètres', icon: 'gear' },
-    { id: 'terminal', label: 'Terminal CMD', icon: 'spark' },
+    { id: 'terminal', label: 'Assistant OMNIX', icon: 'spark' },
   ];
-  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', payments: 'Encaissements', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', plans: 'Gestion des offres OMNIX Plus', iptv: 'IPTV — formules & droits de diffusion', settings: 'Paramètres de la plateforme', terminal: 'Terminal CMD — console super-admin' };
+  const TITLES: Record<Tab, string> = { overview: 'Supervision de la plateforme', clients: 'Gestion des clients', payments: 'Encaissements', tv: 'Chaînes TV en direct', vod: 'VOD — films, séries & anime', channels: 'Gestion des chaînes & versions', broadcasts: 'Annonces & communication', plans: 'Gestion des offres OMNIX Plus', iptv: 'IPTV — formules & droits de diffusion', settings: 'Paramètres de la plateforme', terminal: 'Assistant OMNIX — pilotage de la plateforme' };
 
   const cards = [
     { k: 'users', label: 'Clients', v: stats.users, icon: 'users', sub: 'comptes actifs' },
@@ -979,7 +979,7 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      push([{ kind: 'sys', text: 'OMNIX · Terminal CMD super-admin — agent en langage naturel. Tapez « help » pour les capacités, ou écrivez directement ce que vous voulez faire.' }]);
+      push([{ kind: 'sys', text: 'Bonjour. Je suis l’assistant OMNIX : décrivez simplement ce que vous souhaitez faire ou consulter sur la plateforme.' }]);
       try {
         const h = await api<any>(E.adminCmdHistory, { query: { limit: 20 } });
         if (!alive) return;
@@ -1014,13 +1014,13 @@ function CmdTerminal({ onChanged }: { onChanged?: () => void }) {
   return (
     <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-        <b style={{ fontSize: 14 }}>Terminal CMD — agent OMNIX</b>
+        <b style={{ fontSize: 14 }}>Assistant OMNIX</b>
         <span className="pill" style={{ height: 24, fontSize: 11 }}><span className="dot" style={{ background: busy ? '#b45309' : '#22c55e' }} /> {busy ? 'Réponse en cours…' : 'Connecté'}</span>
         <span style={{ marginLeft: 'auto' }} />
         <button className="btn ghost" onClick={clear} style={{ padding: '6px 10px', fontSize: 12 }}>Effacer</button>
       </div>
       <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--mut)', background: 'var(--field)', borderBottom: '1px solid var(--line)' }}>
-        Parlez à l’assistant comme dans une conversation : posez une question ou demandez une action autorisée. Aucune commande de terminal n’est nécessaire.
+        Écrivez comme dans une conversation : posez une question ou demandez une action autorisée. Aucune commande technique n’est nécessaire. Chaque action sensible est tracée dans le journal d’audit.
       </div>
       <div className="cmd-out" role="log" aria-live="polite" aria-label="Conversation avec l’assistant OMNIX">
         {lines.map((l) => (

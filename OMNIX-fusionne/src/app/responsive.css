@@ -1,0 +1,47 @@
+/* OMNIX — couche responsive globale (téléphone, tablette, ordinateur, grands écrans).
+   Règles additives : elles complètent ui.css / extra.css sans rien remplacer. */
+
+/* 1. Aucun débordement horizontal, quel que soit le contenu. */
+img, video, canvas, iframe { max-width: 100%; height: auto; }
+svg { max-width: 100%; }
+table { max-width: 100%; }
+
+/* 2. Tableaux : défilement horizontal propre au lieu de casser la mise en page. */
+.table-wrap, .tbl-wrap, .payments-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* 3. Grands écrans : contenu centré et lisible sans étirement excessif. */
+@media (min-width: 1600px) {
+  .shell main, .plain main { max-width: 1440px; margin-inline: auto; }
+}
+
+/* 4. Tablettes et téléphones. */
+@media (max-width: 900px) {
+  .admin-mode > main { padding: 10px 12px; }
+  .acmain { padding-right: 0; }
+  .kpi { min-width: 0; }
+  dialog, [role="dialog"], .modal, .sheet {
+    max-width: calc(100vw - 24px) !important;
+    max-height: 90dvh; overflow: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  /* iOS zoome sur les champs de saisie dont la police est < 16px : on évite le zoom. */
+  input, select, textarea { font-size: max(16px, 1em); }
+  .kpi, .card { padding: 14px; }
+  h1 { font-size: clamp(22px, 6.5vw, 30px); line-height: 1.2; }
+  .btn { max-width: 100%; }
+  /* Barre du bas : ne pas masquer le contenu derrière l'encoche / la barre système. */
+  .shell main, .plain main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+
+/* 5. Appareils tactiles : zones de toucher d'au moins 40 px. */
+@media (pointer: coarse) {
+  button, .btn, a.btn, .ibtn, .cmd-tip, .snav a { min-height: 40px; }
+  .ibtn { min-width: 40px; }
+}
+
+/* 6. Préférence « réduire les animations » respectée. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}

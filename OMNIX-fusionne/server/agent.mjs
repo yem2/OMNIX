@@ -567,7 +567,7 @@ export async function runPublicAgent(store, text) {
     return { ok: false, output: 'Je ne peux pas partager la configuration interne. Je suis là pour t’aider à utiliser OMNIX (TV, VOD, musique, messages, publications…).' };
   }
   if (has(/\b(admin|super[- ]?admin|console|terminal cmd)\b/) && has(/\b(qui|comment|acces?|acceder|entrer|ouvrir)\b/)) {
-    return { ok: true, output: 'La console Super Admin et le Terminal CMD sont réservés aux administrateurs de la plateforme (onglet « Super Admin » du menu). En tant qu’utilisateur, tu disposes de la TV en direct, de la VOD, de la musique, des messages, des appels et des publications.' };
+    return { ok: true, output: 'L’assistant OMNIX et la console Super Admin sont réservés aux administrateurs de la plateforme (onglet « Super Admin » du menu). En tant qu’utilisateur, tu disposes de la TV en direct, de la VOD, de la musique, des messages, des appels et des publications.' };
   }
   // Chaînes TV : recherche / liste / disponibilité
   const COUNTRY_HINTS = {
