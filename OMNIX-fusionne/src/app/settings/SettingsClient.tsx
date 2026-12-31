@@ -5,7 +5,7 @@ import Avatar from '@/components/Avatar';
 import { api, fullName, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
-import { prepareProfileImage } from '@/lib/image-upload';
+import { uploadProfileImage } from '@/lib/image-upload';
 import type { User } from '@/lib/types';
 import { SUPPORTED, useI18n } from '@/lib/i18n';
 import { currentPushState, enablePush, pushSupported, type PushState } from '@/lib/firebase';
@@ -45,17 +45,15 @@ function Profile({ user, reload }: { user: User; reload: () => Promise<void> }) 
     const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
     run(async () => {
       if (file.size > 20 * 1024 * 1024) throw new Error('La photo d’origine ne doit pas dépasser 20 Mo.');
-      const upload = await prepareProfileImage(file, kind);
-      const fd = new FormData(); fd.append('file', upload, upload.name);
-      await api(kind === 'avatar' ? E.avatar : E.cover, { body: fd });
+      await uploadProfileImage(kind, file, kind === 'avatar' ? E.avatar : E.cover);
       await reload();
     }, kind === 'avatar' ? 'Photo de profil mise à jour ✅' : 'Photo de couverture mise à jour ✅');
   };
   return (
     <section className="card"><h2>Profil</h2>
       <div className="row"><Avatar user={user} size={64} />
-        <label className="btn ghost">Photo<input hidden type="file" accept="image/*" onChange={up('avatar')} /></label>
-        <label className="btn ghost">Couverture<input hidden type="file" accept="image/*" onChange={up('cover')} /></label></div>
+        <label className="btn ghost">Photo<input hidden type="file" accept="image/*,.heic,.heif" onChange={up('avatar')} /></label>
+        <label className="btn ghost">Couverture<input hidden type="file" accept="image/*,.heic,.heif" onChange={up('cover')} /></label></div>
       {(['firstName', 'lastName', 'city', 'country'] as const).map((k) => <input key={k} placeholder={{ firstName: 'Prénom', lastName: 'Nom', city: 'Ville', country: 'Pays' }[k]} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
       <textarea rows={3} placeholder="Bio" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} />
       <button className="btn" onClick={() => run(async () => { await api(E.updateMe, { method: 'PATCH', body: f }); await reload(); })}>Enregistrer</button>{el}

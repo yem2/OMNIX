@@ -9,7 +9,7 @@ import { api, fullName, list, media } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { E } from '@/lib/endpoints';
-import { prepareProfileImage } from '@/lib/image-upload';
+import { isImageCandidate, uploadProfileImage } from '@/lib/image-upload';
 import type { Post, User } from '@/lib/types';
 import type { PublicProfile } from '@/lib/public-profile';
 import { reportItem } from '@/components/report';
@@ -32,25 +32,29 @@ export default function Profile({ initialProfile }: { initialProfile: PublicProf
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file || !uid || !mine) return;
     setPhotoError('');
-    if (!file.type.startsWith('image/')) { setPhotoError('Choisis un fichier image JPG, PNG ou WebP.'); return; }
+    if (!isImageCandidate(file)) { setPhotoError('Choisis un fichier image (JPG, PNG, WebP ou HEIC).'); return; }
     if (file.size > 20 * 1024 * 1024) { setPhotoError('La photo d’origine ne doit pas dépasser 20 Mo.'); return; }
     const preview = URL.createObjectURL(file);
     if (kind === 'avatar') setAvatarPreview(preview); else setCoverPreview(preview);
     setPhotoBusy(true);
     try {
-      const upload = await prepareProfileImage(file, kind);
-      const form = new FormData(); form.append('file', upload, upload.name);
-      await api(kind === 'avatar' ? E.avatar : E.cover, { body: form });
-      const fresh = await api<User>(E.user(uid));
-      setU(fresh); setFol(!!(fresh.followedByMe ?? fresh.isFollowing));
-      await reload();
-      if (kind === 'avatar') setAvatarPreview(''); else setCoverPreview('');
-      URL.revokeObjectURL(preview);
+      await uploadProfileImage(kind, file, kind === 'avatar' ? E.avatar : E.cover);
     } catch (e: any) {
       if (kind === 'avatar') setAvatarPreview(''); else setCoverPreview('');
       URL.revokeObjectURL(preview);
       setPhotoError(e?.message || 'La photo n’a pas pu être importée. Réessaie.');
-    } finally { setPhotoBusy(false); }
+      setPhotoBusy(false);
+      return;
+    }
+    // L'envoi a réussi : le rafraîchissement ne doit plus être présenté comme un échec.
+    if (kind === 'avatar') setAvatarPreview(''); else setCoverPreview('');
+    URL.revokeObjectURL(preview);
+    try {
+      const fresh = await api<User>(E.user(uid));
+      setU(fresh); setFol(!!(fresh.followedByMe ?? fresh.isFollowing));
+      await reload();
+    } catch { /* photo enregistrée : l'affichage se mettra à jour au prochain chargement */ }
+    finally { setPhotoBusy(false); }
   };
   const toggle = async () => { const n = !fol; setFol(n); try { await api(E.follow(uid!), { method: n ? 'POST' : 'DELETE' }); } catch (e: any) { setFol(!n); setErr(e.message || 'Impossible de modifier l’abonnement.'); } };
   const toggleBlock = async () => {
@@ -70,10 +74,10 @@ export default function Profile({ initialProfile }: { initialProfile: PublicProf
   return (
     <>
       <div className="cover" style={(coverPreview || u.coverUrl) ? { backgroundImage: `url(${coverPreview || media(u.coverUrl)})` } : undefined}>
-        {mine && <label className="profile-photo-button cover-photo-button">{photoBusy ? 'Import…' : 'Changer la couverture'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={photoBusy} onChange={(e) => uploadPhoto('cover', e)} /></label>}
+        {mine && <label className="profile-photo-button cover-photo-button">{photoBusy ? 'Import…' : 'Changer la couverture'}<input type="file" accept="image/*,.heic,.heif" hidden disabled={photoBusy} onChange={(e) => uploadPhoto('cover', e)} /></label>}
       </div>
       <div className="pf">
-        {mine ? <label className="profile-avatar-upload" title="Importer une photo de profil"><Avatar user={avatarPreview ? { ...u, avatarUrl: avatarPreview } : u} size={84} /><span className="sr-only">Importer une photo de profil</span><input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={photoBusy} onChange={(e) => uploadPhoto('avatar', e)} /></label> : <Avatar user={u} size={84} />}
+        {mine ? <label className="profile-avatar-upload" title="Importer une photo de profil"><Avatar user={avatarPreview ? { ...u, avatarUrl: avatarPreview } : u} size={84} /><span className="sr-only">Importer une photo de profil</span><input type="file" accept="image/*,.heic,.heif" hidden disabled={photoBusy} onChange={(e) => uploadPhoto('avatar', e)} /></label> : <Avatar user={u} size={84} />}
         <h1 style={{ margin: 0 }}>{fullName(u)}{u.verified ? ' ✔' : ''}</h1>
         {photoError && <small className="err" role="alert">{photoError}</small>}
         {u.bio && <p>{u.bio}</p>}
