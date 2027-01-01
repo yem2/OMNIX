@@ -1,3 +1,5 @@
+import { api, ApiError } from './api';
+
 export type ProfileImageKind = 'avatar' | 'cover';
 
 const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
@@ -68,4 +70,33 @@ export async function prepareProfileImage(file: File, kind: ProfileImageKind): P
   } finally {
     decoded.release();
   }
+}
+
+/**
+ * Envoie une photo de profil/couverture. Le backend (`users/me/avatar`, `users/me/cover`)
+ * n'a pas de nom de champ documenté : il répond 400 « Unexpected field » quand le fichier
+ * arrive sous un nom qu'il n'attend pas (rejet avant toute écriture). On essaie donc les
+ * noms courants l'un après l'autre et on s'arrête dès qu'un nom est accepté ; toute autre
+ * erreur est remontée immédiatement.
+ */
+const FIELD_CANDIDATES: Record<ProfileImageKind, string[]> = {
+  avatar: ['file', 'avatar', 'photo', 'image'],
+  cover: ['file', 'cover', 'photo', 'image'],
+};
+
+export async function uploadProfileImage(path: string, upload: File, kind: ProfileImageKind): Promise<void> {
+  let lastError: unknown;
+  for (const field of FIELD_CANDIDATES[kind]) {
+    const form = new FormData();
+    form.append(field, upload, upload.name);
+    try {
+      await api(path, { body: form });
+      return;
+    } catch (error) {
+      lastError = error;
+      const unexpectedField = error instanceof ApiError && error.status === 400 && /unexpected field/i.test(error.message);
+      if (!unexpectedField) throw error;
+    }
+  }
+  throw lastError;
 }

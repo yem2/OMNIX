@@ -9,7 +9,7 @@ import { api, fullName, list, media } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { E } from '@/lib/endpoints';
-import { prepareProfileImage } from '@/lib/image-upload';
+import { prepareProfileImage, uploadProfileImage } from '@/lib/image-upload';
 import type { Post, User } from '@/lib/types';
 import type { PublicProfile } from '@/lib/public-profile';
 import { reportItem } from '@/components/report';
@@ -39,8 +39,7 @@ export default function Profile({ initialProfile }: { initialProfile: PublicProf
     setPhotoBusy(true);
     try {
       const upload = await prepareProfileImage(file, kind);
-      const form = new FormData(); form.append('file', upload, upload.name);
-      await api(kind === 'avatar' ? E.avatar : E.cover, { body: form });
+      await uploadProfileImage(kind === 'avatar' ? E.avatar : E.cover, upload, kind);
       const fresh = await api<User>(E.user(uid));
       setU(fresh); setFol(!!(fresh.followedByMe ?? fresh.isFollowing));
       await reload();

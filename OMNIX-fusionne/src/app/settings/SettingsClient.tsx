@@ -5,7 +5,7 @@ import Avatar from '@/components/Avatar';
 import { api, fullName, list } from '@/lib/api';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
-import { prepareProfileImage } from '@/lib/image-upload';
+import { prepareProfileImage, uploadProfileImage } from '@/lib/image-upload';
 import type { User } from '@/lib/types';
 import { SUPPORTED, useI18n } from '@/lib/i18n';
 import { currentPushState, enablePush, pushSupported, type PushState } from '@/lib/firebase';
@@ -46,8 +46,7 @@ function Profile({ user, reload }: { user: User; reload: () => Promise<void> }) 
     run(async () => {
       if (file.size > 20 * 1024 * 1024) throw new Error('La photo d’origine ne doit pas dépasser 20 Mo.');
       const upload = await prepareProfileImage(file, kind);
-      const fd = new FormData(); fd.append('file', upload, upload.name);
-      await api(kind === 'avatar' ? E.avatar : E.cover, { body: fd });
+      await uploadProfileImage(kind === 'avatar' ? E.avatar : E.cover, upload, kind);
       await reload();
     }, kind === 'avatar' ? 'Photo de profil mise à jour ✅' : 'Photo de couverture mise à jour ✅');
   };
