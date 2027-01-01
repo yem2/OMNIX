@@ -439,6 +439,10 @@ function agentLocalReply(text) {
   }
   return "Message enregistré pour l'agent OMNIX. Tapez `help` pour les commandes disponibles, ou `agent <message>` pour échanger.";
 }
+/** Prépare la demande de la console CMD pour le modèle : langue et rôle explicites. */
+function enhancePrompt(message) {
+  return `Demande du super-admin OMNIX (répondre en français, de façon courte et concrète) : ${String(message).slice(0, 2000)}`;
+}
 async function agentModelReply(text, context) {
   const url = process.env.AI_API_URL || '';
   const key = process.env.AI_API_KEY || '';
