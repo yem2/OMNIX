@@ -6,7 +6,7 @@ const BASE = '/api/';
 const OMNIX_PREFIXES = ['messages/', 'admin/', 'support/', 'account/', 'plus/',  'plans', 'tv/', 'vod/', 'music/', 'news/', 'market/', 'communities/', 'files/', 'calls/', 'ai/'];
 // Comptes propres (NEXT_PUBLIC_OMNIX_AUTH=local) : auth, profils et photos sont servis par
 // /omnix/* (server/accounts.mjs) au lieu de l'API d'origine.
-const LOCAL_AUTH = process.env.NEXT_PUBLIC_OMNIX_AUTH === 'local';
+export const LOCAL_AUTH = process.env.NEXT_PUBLIC_OMNIX_AUTH === 'local';
 const LOCAL_AUTH_PREFIXES = ['auth/', 'users/', 'media/', 'feed', 'posts', 'comments/', 'report/', 'search/'];
 function baseFor(path: string) {
   if (LOCAL_AUTH && LOCAL_AUTH_PREFIXES.some((p) => path.startsWith(p))) return '/omnix/';

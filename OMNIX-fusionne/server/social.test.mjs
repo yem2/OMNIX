@@ -201,3 +201,36 @@ test('routes HTTP : suivre / bloquer via les chemins du front', async () => {
   const list = await socialRoute('GET', '/omnix/users/me/blocked', ctx({ uid: carol.id }), svc);
   assert.deepEqual(list.map((x) => x.id), [bob.id]);
 });
+
+test('fil : les comptes suivis passent en premier, pagination mixte sans doublon', async () => {
+  const dan = (await accounts.register({ email: 'dan@example.com', password: 'motdepasse-123', username: 'dan' })).user;
+  const eve = (await accounts.register({ email: 'eve@example.com', password: 'motdepasse-123', username: 'eve' })).user;
+  const ids = {};
+  ids.eve1 = (await svc.createPost(eve.id, { fields: { content: 'eve 1' }, files: [] })).id;
+  ids.dan1 = (await svc.createPost(dan.id, { fields: { content: 'dan 1' }, files: [] })).id;
+  ids.eve2 = (await svc.createPost(eve.id, { fields: { content: 'eve 2' }, files: [] })).id;
+  ids.dan2 = (await svc.createPost(dan.id, { fields: { content: 'dan 2' }, files: [] })).id;
+  await svc.setFollow(carol.id, dan.id, true);   // carol suit dan seulement
+  const first = await svc.feed({ viewerId: carol.id, limit: 2 });
+  assert.equal(first.items[0].author.id, dan.id, 'publication suivie en tête');
+  assert.equal(first.items[1].author.id, dan.id, 'toutes les publications suivies avant les autres');
+  const seen = [...first.items.map((p) => p.id)];
+  let cursor = first.nextCursor;
+  while (cursor) {
+    const page = await svc.feed({ viewerId: carol.id, cursor, limit: 2 });
+    seen.push(...page.items.map((p) => p.id));
+    cursor = page.nextCursor;
+  }
+  assert.equal(new Set(seen).size, seen.length, 'aucun doublon entre pages');
+  assert.ok(seen.includes(ids.eve1) && seen.includes(ids.eve2) && seen.includes(ids.dan1) && seen.includes(ids.dan2));
+  assert.ok(seen.indexOf(ids.dan1) < seen.indexOf(ids.eve1), 'les suivis restent devant');
+});
+
+test('suppression d’une publication : son image disparaît aussi', async () => {
+  const PNG2 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 9)]);
+  const p = await svc.createPost(bob.id, { fields: { content: 'avec image' }, files: [{ field: 'image', buffer: PNG2 }] });
+  const mediaId = p.imageUrl.split('/').pop();
+  assert.ok((await accounts.getMedia(mediaId)).body.equals(PNG2));
+  await svc.deletePost(bob.id, p.id);
+  await rejects(accounts.getMedia(mediaId), 404);
+});

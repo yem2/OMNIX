@@ -25,6 +25,10 @@ const USERNAME_RE = /^[a-z0-9_.]{3,30}$/;
 const PHONE_RE = /^\+?[0-9 ()-]{6,24}$/;
 export const MEDIA_MAX_BYTES = 3.5 * 1024 * 1024;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_RETENTION_MS = 24 * 60 * 60 * 1000;
+const LOGIN_MAX_PER_EMAIL = 5;
+const LOGIN_MAX_PER_IP = 30;
 
 export function isLocalAuth() {
   return process.env.OMNIX_AUTH === 'local';
@@ -162,12 +166,33 @@ export function createAccountsService(db, { secret = secretFromEnv, now = () => 
     return issueSession(id);
   }
 
-  async function login(body = {}) {
+  /** Anti-force brute : 5 échecs par adresse e-mail et 30 par IP sur 15 minutes. */
+  async function assertNotThrottled(keys) {
+    const since = new Date(now() - LOGIN_WINDOW_MS);
+    for (const [key, max] of keys) {
+      const { rows } = await q('SELECT count(*)::int AS n FROM omnix_login_failures WHERE key = $1 AND failed_at > $2', [key, since]);
+      if (rows[0].n >= max) throw new ApiError(429, 'Trop de tentatives de connexion. Réessaie dans quelques minutes.');
+    }
+  }
+
+  async function recordFailure(keys) {
+    for (const [key] of keys) await q('INSERT INTO omnix_login_failures (key, failed_at) VALUES ($1, $2)', [key, new Date(now())]);
+    await q('DELETE FROM omnix_login_failures WHERE failed_at < $1', [new Date(now() - LOGIN_RETENTION_MS)]);
+  }
+
+  async function login(body = {}, meta = {}) {
     const email = String(body.email || '').trim().toLowerCase();
+    const keys = [[`email:${email}`, LOGIN_MAX_PER_EMAIL]];
+    if (meta.ip) keys.push([`ip:${meta.ip}`, LOGIN_MAX_PER_IP]);
+    await assertNotThrottled(keys);
     const { rows } = await q('SELECT * FROM omnix_accounts WHERE email = $1', [email]);
     const row = rows[0];
     const ok = row && await verifyPassword(String(body.password ?? ''), row.password_hash);
-    if (!ok) throw new ApiError(401, 'E-mail ou mot de passe incorrect');
+    if (!ok) {
+      await recordFailure(keys);
+      throw new ApiError(401, 'E-mail ou mot de passe incorrect');
+    }
+    await q('DELETE FROM omnix_login_failures WHERE key = $1', [`email:${email}`]);
     return issueSession(row.id);
   }
 
@@ -312,7 +337,7 @@ export async function authRoute(method, path, ctx, service) {
   const sub = path.replace(/^\/(omnix|api)/, '').replace(/\/+$/, '');
 
   if (sub === '/auth/register' && method === 'POST') return svc.register(await jsonBody(ctx));
-  if (sub === '/auth/login' && method === 'POST') return svc.login(await jsonBody(ctx));
+  if (sub === '/auth/login' && method === 'POST') return svc.login(await jsonBody(ctx), { ip: ctx.ip || '' });
   if (sub === '/auth/refresh' && method === 'POST') return svc.refresh(await jsonBody(ctx));
   if (sub === '/auth/logout' && method === 'POST') return svc.logout(await jsonBody(ctx));
 

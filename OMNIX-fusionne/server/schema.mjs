@@ -28,6 +28,11 @@ export const ACCOUNT_SCHEMA = [
      data BYTEA NOT NULL,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
+  `CREATE TABLE IF NOT EXISTS omnix_login_failures (
+     key TEXT NOT NULL,
+     failed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS omnix_login_failures_key_idx ON omnix_login_failures (key, failed_at)`,
 ];
 
 export const SOCIAL_SCHEMA = [

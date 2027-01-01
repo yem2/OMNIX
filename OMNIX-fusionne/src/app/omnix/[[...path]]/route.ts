@@ -15,6 +15,7 @@ async function handle(req: NextRequest) {
   const who = await resolveIdentity(req);
   const ctx = {
     uid: who.uid,
+    ip: (h.get('x-forwarded-for') || '').split(',')[0].trim() || h.get('x-real-ip') || '',
     name: who.name,
     avatar: who.avatar,
     username: (who as any).username,

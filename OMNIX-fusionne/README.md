@@ -92,8 +92,15 @@ Par défaut, l'inscription, la connexion et le profil passent par l'API d'origin
 
 Routes : `POST /omnix/auth/register|login|refresh|logout`, `GET|PATCH /omnix/users/me`, `GET /omnix/users/:id`, `POST /omnix/users/me/avatar|cover` (multipart, n'importe quel nom de champ), `GET /omnix/media/:id`.
 
-Tests : `npm run test:server` (PGlite, sans réseau, 27 cas). Jetons d'accès de 15 minutes, jetons de rafraîchissement de 30 jours, rotation à chaque usage.
+Tests : `npm run test:server` (PGlite, sans réseau, 31 cas). Jetons d'accès de 15 minutes, jetons de rafraîchissement de 30 jours, rotation à chaque usage.
 
 Lot 2 (réseau social, `server/social.mjs`) : fil (`feed`, pagination par curseur), publications (texte et image ; vidéo refusée en 501), likes, sauvegardes, « aimés » / « enregistrés », commentaires (activables/désactivables, likes, suppression par l'auteur ou l'auteur de la publication), abonnements et compteurs, suggestions, recherche de comptes, blocages (masquent les contenus dans les deux sens), signalements.
 
-**Pas encore couvert** par le backend propre : reels, stories, notifications, activité et visiteurs, vidéos (besoin d'un stockage objet), vérification e-mail et double authentification (TOTP), messagerie (déjà présente dans `server/store.mjs`, à brancher sur les comptes propres). Ces appels continuent d'aller vers l'API d'origine ou renvoient 404 tant qu'ils ne sont pas implémentés.
+Garde-fous et détails de fonctionnement :
+- **Fil** : les comptes suivis passent en premier, puis les autres publications publiques (curseur à 3 champs, sans doublon).
+- **Suppression** : une publication supprimée disparaît du fil et son image est effacée de la base, sauf si un avatar ou une couverture l'utilise encore.
+- **Photos de publication** : redimensionnées et compressées côté navigateur (JPEG ≤ 3,5 Mo), ce qui reste sous la limite de 4,5 Mo des fonctions Vercel.
+- **Anti-force brute** : 5 échecs de connexion par adresse e-mail et 30 par adresse IP en 15 minutes (réponse 429). Le compteur d'e-mail se réinitialise à la prochaine connexion réussie. Limite connue : un attaquant peut bloquer temporairement un compte connu pendant 15 minutes.
+- **Messagerie** : branchée sur les comptes propres (conversations, messages, non lus, lecture), testée en HTTP réel.
+
+**Pas encore couvert** par le backend propre : reels, stories, notifications, activité et visiteurs, publication de vidéos (demande un stockage objet : Vercel Blob, Cloudflare R2 ou S3), vérification e-mail et double authentification (TOTP). Ces appels continuent d'aller vers l'API d'origine ou renvoient 404 tant qu'ils ne sont pas implémentés.

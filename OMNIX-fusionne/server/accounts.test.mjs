@@ -162,3 +162,16 @@ test('champ de fichier : le nom du champ n’a pas d’importance', async () => 
   const u = await authRoute('POST', '/omnix/users/me/cover', ctx({ uid: tokens.uid, raw: any.buf, contentType: any.contentType }), svc);
   assert.match(u.coverUrl, /^\/omnix\/media\/m_/);
 });
+
+test('anti-force brute : 5 échecs par e-mail bloquent, même avec le bon mot de passe', async () => {
+  await svc.register({ email: 'lock@example.com', password: 'motdepasse-123', username: 'lockuser' });
+  for (let i = 0; i < 5; i++) await rejects(svc.login({ email: 'lock@example.com', password: 'faux-mot-de-passe' }, { ip: '10.0.0.1' }), 401);
+  await rejects(svc.login({ email: 'lock@example.com', password: 'motdepasse-123' }, { ip: '10.0.0.1' }), 429);
+  // un autre compte n'est pas touché (le plafond par IP n'est pas atteint)
+  await svc.login({ email: 'jores@example.com', password: 'motdepasse-123' }, { ip: '10.0.0.1' });
+});
+
+test('anti-force brute : plafond par IP sur plusieurs comptes', async () => {
+  for (let i = 0; i < 30; i++) await rejects(svc.login({ email: `nobody${i}@example.com`, password: 'x'.repeat(8) }, { ip: '10.9.9.9' }), 401);
+  await rejects(svc.login({ email: 'jores@example.com', password: 'motdepasse-123' }, { ip: '10.9.9.9' }), 429);
+});

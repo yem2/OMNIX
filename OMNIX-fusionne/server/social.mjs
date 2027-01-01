@@ -26,11 +26,11 @@ const REPORT_KINDS = ['user', 'post', 'comment', 'reel'];
 const newId = (prefix) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
 const pageOf = (v) => Math.max(1, Number.parseInt(v, 10) || 1);
 const limitOf = (v, d = 20, max = 50) => Math.min(max, Math.max(1, Number.parseInt(v, 10) || d));
-const cursorEncode = (ts, id) => Buffer.from(`${new Date(ts).toISOString()}|${id}`).toString('base64url');
+const cursorEncode = (bucket, ts, id) => Buffer.from(`${bucket}|${new Date(ts).toISOString()}|${id}`).toString('base64url');
 function cursorDecode(c) {
-  const [ts, id] = Buffer.from(String(c), 'base64url').toString('utf8').split('|');
-  if (!ts || !id || Number.isNaN(Date.parse(ts)) || !ID_RE.test(id)) throw new ApiError(400, 'Curseur invalide');
-  return { ts, id };
+  const [bucket, ts, id] = Buffer.from(String(c), 'base64url').toString('utf8').split('|');
+  if (!['0', '1'].includes(bucket) || !ts || !id || Number.isNaN(Date.parse(ts)) || !ID_RE.test(id)) throw new ApiError(400, 'Curseur invalide');
+  return { bucket: Number(bucket), ts, id };
 }
 function textOf(value, max, label, { required = false } = {}) {
   const s = String(value ?? '').trim();
@@ -107,24 +107,28 @@ export function createSocialService(db, accounts) {
     return post;
   }
 
+  /** Fil : publications des comptes suivis d'abord (priorité 1), puis les autres publiques (0). */
   async function feed({ viewerId, cursor, limit }) {
     const lim = limitOf(limit, 15, 50);
+    const bucket = `(CASE WHEN EXISTS (SELECT 1 FROM omnix_follows f WHERE f.follower_id = $1 AND f.followee_id = p.author_id) THEN 1 ELSE 0 END)`;
     const params = [];
     let where = `p.deleted_at IS NULL AND p.visibility = 'public' AND ${notBlocked('$1', 'p.author_id')}`;
     if (cursor) {
-      const { ts, id } = cursorDecode(cursor);
-      params.push(ts, id);
-      where += ` AND (p.created_at, p.id) < ($2::timestamptz, $3)`;
+      const c = cursorDecode(cursor);
+      params.push(c.bucket, c.ts, c.id);
+      where += ` AND (${bucket}, p.created_at, p.id) < ($2::int, $3::timestamptz, $4)`;
     }
     params.push(lim + 1);
-    const rows = await queryPosts(viewerId, where, params, `ORDER BY p.created_at DESC, p.id DESC LIMIT $${params.length + 1}`);
+    const select = POST_SELECT.replace('SELECT p.*,', `SELECT p.*, ${bucket} AS feed_bucket,`);
+    const { rows } = await q(`${select} WHERE ${where} ORDER BY feed_bucket DESC, p.created_at DESC, p.id DESC LIMIT $${params.length + 1}`,
+      [viewerId ?? null, ...params]);
     const page = rows.slice(0, lim);
     const hasMore = rows.length > lim;
     const last = page[page.length - 1];
     return {
       items: await shapePosts(page, viewerId),
       hasMore,
-      nextCursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
+      nextCursor: hasMore && last ? cursorEncode(last.feed_bucket, last.created_at, last.id) : null,
     };
   }
 
@@ -155,7 +159,14 @@ export function createSocialService(db, accounts) {
     const { rows } = await q('SELECT author_id FROM omnix_posts WHERE id = $1 AND deleted_at IS NULL', [id]);
     if (!rows[0]) throw new ApiError(404, 'Publication introuvable');
     if (rows[0].author_id !== uid) throw new ApiError(403, 'Tu ne peux supprimer que tes publications');
+    const { rows: [post] } = await q('SELECT image_media_id FROM omnix_posts WHERE id = $1', [id]);
     await q('UPDATE omnix_posts SET deleted_at = now() WHERE id = $1', [id]);
+    if (post?.image_media_id) {
+      // Pas de stockage orphelin : l'image part avec la publication, sauf si un avatar/couverture ou une autre publication l'utilise encore.
+      await q(`DELETE FROM omnix_media m WHERE m.id = $1
+               AND NOT EXISTS (SELECT 1 FROM omnix_accounts a WHERE a.avatar_media_id = m.id OR a.cover_media_id = m.id)
+               AND NOT EXISTS (SELECT 1 FROM omnix_posts x WHERE x.image_media_id = m.id AND x.deleted_at IS NULL)`, [post.image_media_id]);
+    }
     return { ok: true };
   }
 

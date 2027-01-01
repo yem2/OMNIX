@@ -1,7 +1,8 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, LOCAL_AUTH } from '@/lib/api';
+import { prepareProfileImage } from '@/lib/image-upload';
 import { useRequireAuth } from '@/lib/auth';
 import { E } from '@/lib/endpoints';
 
@@ -32,11 +33,17 @@ export default function Create() {
     if (needsMedia && !file) return setErr('Choisis une photo ou une vidéo.');
     if (kind === 'story' && !file && !text.trim()) return setErr('Écris un statut ou ajoute une photo/vidéo.');
     if (kind === 'post' && !text.trim() && !file) return setErr('Écris quelque chose ou ajoute un média.');
+    if (kind === 'post' && isVideo && LOCAL_AUTH) return setErr('La publication de vidéos arrive bientôt sur ton compte OMNIX. Publie une photo pour l’instant.');
     const f = new FormData();
     if (kind === 'post') {
       f.append('content', text.trim()); f.append('visibility', 'public');
       f.append('commentsEnabled', 'true'); f.append('sharesEnabled', 'true');
-      if (file) f.append(isVideo ? 'video' : 'image', file);   // noms de champs déduits de l'APK : à confirmer
+      if (file && !isVideo) {
+        // Photo redimensionnée et compressée (JPEG ≤ 3,5 Mo) : évite les rejets de taille du serveur.
+        setBusy(true);
+        try { f.append('image', await prepareProfileImage(file, 'cover'), 'post.jpg'); }
+        catch (e: any) { setBusy(false); return setErr(e?.message || 'Photo non prise en charge.'); }
+      } else if (file) f.append('video', file);   // noms de champs déduits de l'APK : à confirmer
     } else if (kind === 'story') {
       // Statut/story : média optionnel, texte + couleur de fond possibles (expire 24 h côté serveur).
       if (file) f.append('media', file);

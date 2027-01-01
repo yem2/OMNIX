@@ -60,11 +60,16 @@ const server = http.createServer(async (req, res) => {
   const who = TRUST_HEADER
     ? { uid: req.headers['x-user-id'], name: req.headers['x-user-name'], avatar: req.headers['x-user-avatar'] }
     : await resolveIdentity(fakeReq);
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
   const ctx = {
     query,
+    ip,
     uid: who.uid,
     name: who.name,
     avatar: who.avatar,
+    username: who.username,
+    firstName: who.firstName,
+    lastName: who.lastName,
     contentType: req.headers['content-type'] || '',
     async text() { return (await readRaw(req)).toString('utf8'); },
     async raw() { return readRaw(req); },
