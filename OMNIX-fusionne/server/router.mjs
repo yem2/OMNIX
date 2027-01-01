@@ -417,6 +417,7 @@ function normName(x) {
     .replace(/\([^)]*\)/g, ' ').replace(/\b(1080p|720p|576p|540p|480p|360p|240p)\b/g, ' ')
     .replace(/[^a-z0-9+]+/g, ' ').trim();
 }
+const AGENT_GENERIC_REPLY = "Message enregistré pour l'agent OMNIX. Tapez `help` pour les commandes disponibles, ou `agent <message>` pour échanger.";
 function agentLocalReply(text) {
   const q = String(text || '').toLowerCase();
   const has = (...w) => w.some((x) => q.includes(x));
@@ -437,7 +438,7 @@ function agentLocalReply(text) {
   if (has('aide', 'help', 'commande')) {
     return "Tapez `help` pour la liste complète des commandes (channels, requests, catalog, broadcast, settings, vod, music, agent, inbox).";
   }
-  return "Message enregistré pour l'agent OMNIX. Tapez `help` pour les commandes disponibles, ou `agent <message>` pour échanger.";
+  return AGENT_GENERIC_REPLY;
 }
 /** Prépare la demande de la console CMD pour le modèle : langue et rôle explicites. */
 function enhancePrompt(message) {
@@ -538,7 +539,12 @@ async function adminRoute(method, path, ctx) {
     if (!res) {
       let st = {}; try { st = (await store.stats()) || {}; } catch { st = {}; }
       const context = `clients=${st.users ?? '?'}, chaînes=${st.channels ?? '?'}, catalogue v${CATALOG_VERSION}`;
-      const output = (await agentModelReply(enhancePrompt(message), context)) || agentLocalReply(message);
+      // Tout message libre est pris en compte : modèle externe si configuré, sinon
+      // réponse locale par thème ou, à défaut, l'état réel de la plateforme.
+      const local = agentLocalReply(message);
+      const snapshot = `État réel : ${st.users ?? '?'} comptes, ${st.channels ?? '?'} chaînes, catalogue v${CATALOG_VERSION}.`;
+      const output = (await agentModelReply(enhancePrompt(message), context))
+        || (local !== AGENT_GENERIC_REPLY ? local : `${snapshot} Votre demande a été enregistrée dans la boîte agent (onglet Inbox). Tapez \`help\` pour les commandes précises, ou configurez AI_API_URL et AI_API_KEY pour des réponses libres.`);
       res = { ok: true, output };
       try { await store.docPut('agent_inbox', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, { message, reply: output, at: new Date().toISOString(), uid: ctx.uid || null }); } catch {}
     }
