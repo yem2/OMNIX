@@ -54,6 +54,19 @@ export async function resolveIdentity(req) {
   const auth = h.get('authorization') || '';
   const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
 
+  if (token && process.env.OMNIX_AUTH === 'local') {
+    // Comptes propres : jeton vérifié localement (signature + expiration), identité lue en base.
+    // Une panne de base renvoie upstreamError (503) et non 401, pour ne pas déconnecter l'utilisateur.
+    try {
+      const { getAccountsService } = await import('./accounts.mjs');
+      const who = await (await getAccountsService()).authenticate(token);
+      return who ?? {};
+    } catch (e) {
+      console.error('[omnix] vérification du jeton impossible :', e?.message || e);
+      return { upstreamError: true };
+    }
+  }
+
   if (token) {
     const k = keyOf(token);
     const hit = cache.get(k);

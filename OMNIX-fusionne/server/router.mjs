@@ -16,6 +16,8 @@ import { musicRoute, newsRoute, marketRoute, communityRoute, filesRoute, callsRo
 import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 import { runAgent, agentCapabilities, runPublicAgent } from './agent.mjs';
 import { omnixPlusRoute } from './omnix-plus.mjs';
+import { parseMultipart } from './multipart.mjs';
+import { ACCOUNT_PATH, authRoute, isLocalAuth } from './accounts.mjs';
 
 /** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
 function ephSecondsOf(conversation) {
@@ -37,39 +39,6 @@ async function json(ctx) {
   if (!ct.includes('application/json')) return {};
   try { return JSON.parse(await ctx.text()); } catch { throw new ApiError(400, 'JSON invalide'); }
 }
-function parseMultipart(buf, contentType) {
-  const m = contentType?.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
-  if (!m) return { fields: {}, file: null };
-  const b = '--' + (m[1] || m[2]).trim();
-  const bbuf = Buffer.from(b);
-  const parts = [];
-  let start = buf.indexOf(bbuf);
-  if (start < 0) return { fields: {}, file: null };
-  start += bbuf.length;
-  while (true) {
-    const end = buf.indexOf(bbuf, start);
-    if (end < 0) break;
-    let p = buf.slice(start, end);
-    if (p[0] === 0x0d && p[1] === 0x0a) p = p.slice(2);
-    if (p[p.length - 2] === 0x0d && p[p.length - 1] === 0x0a) p = p.slice(0, p.length - 2);
-    if (p.length) parts.push(p);
-    start = end + bbuf.length;
-  }
-  let file = null; const fields = {};
-  for (const part of parts) {
-    const he = part.indexOf('\r\n\r\n'); if (he < 0) continue;
-    const header = part.slice(0, he).toString('utf8');
-    const body = part.slice(he + 4);
-    const nameM = header.match(/name="([^"]+)"/i);
-    const fileM = header.match(/filename="([^"]*)"/i);
-    const ctM = header.match(/Content-Type:\s*([^\r\n]+)/i);
-    if (!nameM) continue;
-    if (fileM && fileM[1]) file = { name: fileM[1], mime: ctM ? ctM[1].trim() : 'application/octet-stream', buffer: body };
-    else fields[nameM[1]] = body.toString('utf8');
-  }
-  return { fields, file };
-}
-
 // --- TV / chaînes : validation & vues ---------------------------------------
 function channelView(c, { withPrivate = false } = {}) {
   const v = { id: c.id, name: c.name, group: c.group || 'Autres', logo: c.logo || null, playUrl: c.playUrl, active: c.active !== false, sort: c.sort || 0,
@@ -953,6 +922,7 @@ export async function routeApi(method, path, ctx) {
       throw new ApiError(403, control.reason ? `Accès OMNIX suspendu : ${control.reason}` : 'Accès OMNIX suspendu temporairement');
     }
   }
+  if (isLocalAuth() && ACCOUNT_PATH.test(path)) return await authRoute(method, path, ctx);
   if (path.startsWith('/api/account') || path.startsWith('/omnix/account')) return await accountRoute(method, path, ctx);
   if (path.startsWith('/api/plus') || path.startsWith('/omnix/plus')) return await omnixPlusRoute(method, path, ctx);
   if (path.startsWith('/api/support') || path.startsWith('/omnix/support')) return await supportRoute(method, path, ctx);

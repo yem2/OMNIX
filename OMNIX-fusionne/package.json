@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "omnix-api": "node server/api.mjs"
+    "omnix-api": "node server/api.mjs",
+    "test:server": "node --test server/accounts.test.mjs"
   },
   "dependencies": {
     "firebase": "^10.14.1",
@@ -20,6 +21,7 @@
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",

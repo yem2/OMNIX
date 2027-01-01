@@ -4,7 +4,12 @@ const BASE = '/api/';
 // Les endpoints OMNIX (messagerie + super-admin) sont servis en natif par Next sous
 // /omnix/* — ils ne doivent jamais être proxysés vers unie.space via /api/*.
 const OMNIX_PREFIXES = ['messages/', 'admin/', 'support/', 'account/', 'plus/',  'plans', 'tv/', 'vod/', 'music/', 'news/', 'market/', 'communities/', 'files/', 'calls/', 'ai/'];
+// Comptes propres (NEXT_PUBLIC_OMNIX_AUTH=local) : auth, profils et photos sont servis par
+// /omnix/* (server/accounts.mjs) au lieu de l'API d'origine.
+const LOCAL_AUTH = process.env.NEXT_PUBLIC_OMNIX_AUTH === 'local';
+const LOCAL_AUTH_PREFIXES = ['auth/', 'users/', 'media/'];
 function baseFor(path: string) {
+  if (LOCAL_AUTH && LOCAL_AUTH_PREFIXES.some((p) => path.startsWith(p))) return '/omnix/';
   return OMNIX_PREFIXES.some((p) => path.startsWith(p)) ? '/omnix/' : BASE;
 }
 const LEGACY = /unie\s?space/gi;
@@ -64,7 +69,7 @@ function deviceHeaders(): Record<string, string> {
 async function doRefresh(): Promise<boolean> {
   const r = session.refresh(); if (!r) return false;
   try {
-    const res = await fetch(BASE + 'auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: r }) });
+    const res = await fetch(baseFor('auth/refresh') + 'auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: r }) });
     if (!res.ok) return false;
     const j = await res.json(); session.save(j.accessToken, j.refreshToken); return true;
   } catch { return false; }
@@ -105,7 +110,7 @@ export const fullName = (u?: { firstName?: string; lastName?: string } | null) =
   return /^UIA$/i.test(name) ? 'OIA' : name;
 };
 const MEDIA = process.env.NEXT_PUBLIC_MEDIA_ORIGIN || 'https://unie.space';
-export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
+export const media = (u?: string | null) => (!u ? '' : /^(https?:|data:|blob:|\/omnix\/)/.test(u) ? u : MEDIA + (u.startsWith('/') ? '' : '/') + u);
 export const handle = (u?: { username?: string; firstName?: string } | null) => {
   const value = String(u?.username ?? u?.firstName ?? '').toLowerCase().replace(/\s+/g, '');
   return '@' + (value === 'uia' ? 'oia' : value);

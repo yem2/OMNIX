@@ -31,7 +31,11 @@ async function handle(req: NextRequest) {
   };
   const path = req.nextUrl.pathname;
   try {
-    const data = await routeApi(req.method, path, ctx as any);
+    const data: any = await routeApi(req.method, path, ctx as any);
+    // Réponse binaire (ex. photos des comptes locaux, GET /omnix/media/:id).
+    if (data && data.__raw) {
+      return new NextResponse(data.body, { headers: { 'Content-Type': data.contentType, 'Cache-Control': data.cacheControl || 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    }
     return NextResponse.json(data ?? null);
   } catch (e: any) {
     const status = e instanceof ApiError ? e.status : 500;

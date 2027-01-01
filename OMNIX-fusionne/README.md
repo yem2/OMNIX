@@ -78,3 +78,20 @@ Chemins d'API vérifiés dans le dex (`src/lib/endpoints.ts`, ceux marqués « ?
 - **Activité et visiteurs** (`/activity`), **Certification** (`/certification`), **Support** (`/support`), ping de présence (`users/me/heartbeat`).
 
 Non repris : l'agrégateur de films/séries (`drama/*`, `narto/*`, `streaming/social/*`, voir plus haut), la connexion Google (`auth/google/link`, nécessite ton propre client OAuth), la recherche de lieux et les GIF (`gifs/*`, `places/search`) qui dépendent de services tiers non documentés dans l'APK.
+
+## Backend propre : comptes sur Postgres (Neon)
+
+Par défaut, l'inscription, la connexion et le profil passent par l'API d'origine (`unie.space`). Pour héberger ton propre backend :
+
+1. Crée une base Postgres sur Neon et copie l'URL de connexion (avec `?sslmode=require`).
+2. Dans les variables d'environnement Vercel (jamais dans le dépôt), renseigne :
+   - `DATABASE_URL` : l'URL Neon ;
+   - `AUTH_SECRET` : `openssl rand -hex 32` ;
+   - `OMNIX_AUTH=local` et `NEXT_PUBLIC_OMNIX_AUTH=local`.
+3. Redéploie. Les tables (`omnix_accounts`, `omnix_sessions`, `omnix_media`) sont créées automatiquement.
+
+Routes : `POST /omnix/auth/register|login|refresh|logout`, `GET|PATCH /omnix/users/me`, `GET /omnix/users/:id`, `POST /omnix/users/me/avatar|cover` (multipart, n'importe quel nom de champ), `GET /omnix/media/:id`.
+
+Tests : `npm run test:server` (PGlite, sans réseau). Jetons d'accès de 15 minutes, jetons de rafraîchissement de 30 jours, rotation à chaque usage.
+
+**Pas encore couvert** par le backend propre : publications, reels, stories, abonnements, notifications, vérification e-mail et double authentification (TOTP). Ces appels continuent d'aller vers l'API d'origine ou renvoient 404 tant qu'ils ne sont pas implémentés.

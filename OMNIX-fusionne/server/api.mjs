@@ -71,6 +71,10 @@ const server = http.createServer(async (req, res) => {
   };
   try {
     const data = await routeApi(method, path, ctx);
+    if (data && data.__raw) {
+      res.writeHead(200, { 'Content-Type': data.contentType, 'Cache-Control': data.cacheControl || 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(data.body);
+    }
     send(res, 200, data);
   } catch (e) {
     if (!(e instanceof ApiError)) { console.error(e); e = new ApiError(500, 'Erreur serveur'); }
