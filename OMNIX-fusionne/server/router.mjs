@@ -17,7 +17,7 @@ import { DEFAULT_CHANNELS, CATALOG_VERSION } from './channels-default.mjs';
 import { runAgent, agentCapabilities, runPublicAgent } from './agent.mjs';
 import { omnixPlusRoute } from './omnix-plus.mjs';
 import { parseMultipart } from './multipart.mjs';
-import { ACCOUNT_PATH, authRoute, isLocalAuth } from './accounts.mjs';
+import { ACCOUNT_PATH, authRoute, isLocalAuth, getAccountsService } from './accounts.mjs';
 import { SOCIAL_PATH, socialRoute } from './social.mjs';
 
 /** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
@@ -542,7 +542,9 @@ async function adminRoute(method, path, ctx) {
       // Tout message libre est pris en compte : modèle externe si configuré, sinon
       // réponse locale par thème ou, à défaut, l'état réel de la plateforme.
       const local = agentLocalReply(message);
-      const snapshot = `État réel : ${st.users ?? '?'} comptes, ${st.channels ?? '?'} chaînes, catalogue v${CATALOG_VERSION}.`;
+      let accounts = st.users ?? '?';
+      if (isLocalAuth()) { try { accounts = await (await getAccountsService()).countAccounts(); } catch {} }
+      const snapshot = `État réel : ${accounts} comptes, ${st.channels ?? '?'} chaînes, catalogue v${CATALOG_VERSION}.`;
       const output = (await agentModelReply(enhancePrompt(message), context))
         || (local !== AGENT_GENERIC_REPLY ? local : `${snapshot} Votre demande a été enregistrée dans la boîte agent (onglet Inbox). Tapez \`help\` pour les commandes précises, ou configurez AI_API_URL et AI_API_KEY pour des réponses libres.`);
       res = { ok: true, output };

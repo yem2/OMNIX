@@ -941,6 +941,10 @@ class PgStore {
     return n;
   }
   async listUsers() {
+    if (process.env.OMNIX_AUTH === 'local') {
+      const { rows } = await this.pool.query('SELECT id, username, first_name, last_name, avatar_media_id FROM omnix_accounts ORDER BY created_at DESC');
+      return rows.map((r) => ({ id: r.id, username: r.username, firstName: r.first_name, lastName: r.last_name, avatarUrl: r.avatar_media_id ? `/omnix/media/${r.avatar_media_id}` : null, conversations: 0, activeDevices: 0, lastSeen: null, suspended: false, plusPlan: null, plusStatus: null }));
+    }
     const { rows } = await this.pool.query(
       `SELECT u.id, u.username, u.first_name, u.last_name, u.avatar_url,
               (SELECT COUNT(*) FROM conversation_participants cp WHERE cp.user_id=u.id) AS conversations,
@@ -1222,7 +1226,10 @@ class PgStore {
   }
 
   async stats() {
-    const u = await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users WHERE NOT (id = ANY($1::text[]))', [superAdminIds()]);
+    // Mode comptes propres (OMNIX_AUTH=local) : les comptes vivent dans omnix_accounts.
+    const u = process.env.OMNIX_AUTH === 'local'
+      ? await this.pool.query('SELECT COUNT(*) AS n FROM omnix_accounts')
+      : await this.pool.query('SELECT COUNT(*) AS n FROM omnix_users WHERE NOT (id = ANY($1::text[]))', [superAdminIds()]);
     const c = await this.pool.query('SELECT COUNT(*) AS n FROM conversations');
     const m = await this.pool.query('SELECT COUNT(*) AS n FROM messages');
     const b = await this.pool.query('SELECT COUNT(*) AS n FROM broadcasts');

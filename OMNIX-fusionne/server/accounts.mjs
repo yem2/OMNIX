@@ -300,7 +300,12 @@ export function createAccountsService(db, { secret = secretFromEnv, now = () => 
     return { __raw: true, contentType: row.mime, body: Buffer.from(row.data), cacheControl: 'public, max-age=31536000, immutable' };
   }
 
-  return { db, migrate, q, register, login, refresh, logout, authenticate, me, publicUser, updateMe, saveImage, setMedia, getMedia };
+  async function countAccounts() {
+    const { rows } = await q('SELECT count(*)::int AS n FROM omnix_accounts');
+    return rows[0]?.n ?? 0;
+  }
+
+  return { db, migrate, q, register, login, refresh, logout, authenticate, me, publicUser, updateMe, saveImage, setMedia, getMedia, countAccounts };
 }
 
 // --- Routeur HTTP (appelé par server/router.mjs quand OMNIX_AUTH=local) ---
