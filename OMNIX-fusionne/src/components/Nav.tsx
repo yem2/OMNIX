@@ -10,7 +10,7 @@ import Icon from './Icons';
 
 const tabs = [
   { href: '/', label: 'Accueil', icon: 'home' }, { href: '/reels', label: 'Reels', icon: 'reel' },
-  { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/vod', label: 'VOD', icon: 'play' }, { href: '/messages', label: 'Messages', icon: 'chat' },
+  { href: '/iptv', label: 'TV', icon: 'tv' }, { href: '/messages', label: 'Messages', icon: 'chat' },
   { href: '/more', label: 'Menu', icon: 'menu' },
 ];
 const refresh = () => window.dispatchEvent(new Event('omnix:refresh'));

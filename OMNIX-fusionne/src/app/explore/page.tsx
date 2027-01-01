@@ -35,7 +35,6 @@ export default function Explore() {
         { kind: 'Annonce', href: '/market', endpoint: E.marketListings },
         { kind: 'Actualité', href: '/news', endpoint: E.newsItems },
         { kind: 'Chaîne TV', href: '/iptv', endpoint: E.tvChannels },
-        { kind: 'Vidéo à la demande', href: '/vod', endpoint: E.vodItems },
         { kind: 'Musique', href: '/more', endpoint: E.musicItems },
       ];
       const batches = await Promise.all(sources.map(async (source) => {
