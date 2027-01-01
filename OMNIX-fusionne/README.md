@@ -92,6 +92,8 @@ Par défaut, l'inscription, la connexion et le profil passent par l'API d'origin
 
 Routes : `POST /omnix/auth/register|login|refresh|logout`, `GET|PATCH /omnix/users/me`, `GET /omnix/users/:id`, `POST /omnix/users/me/avatar|cover` (multipart, n'importe quel nom de champ), `GET /omnix/media/:id`.
 
-Tests : `npm run test:server` (PGlite, sans réseau). Jetons d'accès de 15 minutes, jetons de rafraîchissement de 30 jours, rotation à chaque usage.
+Tests : `npm run test:server` (PGlite, sans réseau, 27 cas). Jetons d'accès de 15 minutes, jetons de rafraîchissement de 30 jours, rotation à chaque usage.
 
-**Pas encore couvert** par le backend propre : publications, reels, stories, abonnements, notifications, vérification e-mail et double authentification (TOTP). Ces appels continuent d'aller vers l'API d'origine ou renvoient 404 tant qu'ils ne sont pas implémentés.
+Lot 2 (réseau social, `server/social.mjs`) : fil (`feed`, pagination par curseur), publications (texte et image ; vidéo refusée en 501), likes, sauvegardes, « aimés » / « enregistrés », commentaires (activables/désactivables, likes, suppression par l'auteur ou l'auteur de la publication), abonnements et compteurs, suggestions, recherche de comptes, blocages (masquent les contenus dans les deux sens), signalements.
+
+**Pas encore couvert** par le backend propre : reels, stories, notifications, activité et visiteurs, vidéos (besoin d'un stockage objet), vérification e-mail et double authentification (TOTP), messagerie (déjà présente dans `server/store.mjs`, à brancher sur les comptes propres). Ces appels continuent d'aller vers l'API d'origine ou renvoient 404 tant qu'ils ne sont pas implémentés.

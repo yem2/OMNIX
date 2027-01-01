@@ -18,6 +18,7 @@ import { runAgent, agentCapabilities, runPublicAgent } from './agent.mjs';
 import { omnixPlusRoute } from './omnix-plus.mjs';
 import { parseMultipart } from './multipart.mjs';
 import { ACCOUNT_PATH, authRoute, isLocalAuth } from './accounts.mjs';
+import { SOCIAL_PATH, socialRoute } from './social.mjs';
 
 /** Fenêtre de disparition d'une conversation (messages éphémères), 0 si désactivée. */
 function ephSecondsOf(conversation) {
@@ -922,6 +923,7 @@ export async function routeApi(method, path, ctx) {
       throw new ApiError(403, control.reason ? `Accès OMNIX suspendu : ${control.reason}` : 'Accès OMNIX suspendu temporairement');
     }
   }
+  if (isLocalAuth() && SOCIAL_PATH.test(path)) return await socialRoute(method, path, ctx);
   if (isLocalAuth() && ACCOUNT_PATH.test(path)) return await authRoute(method, path, ctx);
   if (path.startsWith('/api/account') || path.startsWith('/omnix/account')) return await accountRoute(method, path, ctx);
   if (path.startsWith('/api/plus') || path.startsWith('/omnix/plus')) return await omnixPlusRoute(method, path, ctx);

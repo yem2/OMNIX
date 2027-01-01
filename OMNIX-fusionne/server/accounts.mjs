@@ -14,6 +14,8 @@ import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCb, ti
 import { promisify } from 'node:util';
 import { ApiError } from './store.mjs';
 import { parseMultipart } from './multipart.mjs';
+import { ALL_SCHEMA } from './schema.mjs';
+import { ACCOUNT_SELECT, toUser } from './user-shape.mjs';
 
 const scrypt = promisify(scryptCb);
 const ACCESS_TTL_S = 15 * 60;
@@ -27,36 +29,6 @@ const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 export function isLocalAuth() {
   return process.env.OMNIX_AUTH === 'local';
 }
-
-// --- Schéma (idempotent). Une instruction par entrée : compatible pg et PGlite. ---
-export const SCHEMA_STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS omnix_accounts (
-     id TEXT PRIMARY KEY,
-     email TEXT NOT NULL UNIQUE,
-     password_hash TEXT NOT NULL,
-     username TEXT UNIQUE,
-     first_name TEXT, last_name TEXT, bio TEXT, city TEXT, country TEXT, phone TEXT,
-     avatar_media_id TEXT, cover_media_id TEXT,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-  `CREATE TABLE IF NOT EXISTS omnix_sessions (
-     id TEXT PRIMARY KEY,
-     account_id TEXT NOT NULL REFERENCES omnix_accounts(id) ON DELETE CASCADE,
-     refresh_hash TEXT NOT NULL UNIQUE,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-     expires_at TIMESTAMPTZ NOT NULL,
-     revoked_at TIMESTAMPTZ
-   )`,
-  `CREATE INDEX IF NOT EXISTS omnix_sessions_account_idx ON omnix_sessions(account_id)`,
-  `CREATE TABLE IF NOT EXISTS omnix_media (
-     id TEXT PRIMARY KEY,
-     owner_id TEXT NOT NULL REFERENCES omnix_accounts(id) ON DELETE CASCADE,
-     mime TEXT NOT NULL,
-     data BYTEA NOT NULL,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-   )`,
-];
 
 // --- Mots de passe (scrypt) ---
 export async function hashPassword(password) {
@@ -137,25 +109,6 @@ export function sniffImage(buf) {
 
 const COLUMN_FOR = { firstName: 'first_name', lastName: 'last_name', bio: 'bio', city: 'city', country: 'country', phone: 'phone', username: 'username' };
 
-function toUser(row, { privateView = false } = {}) {
-  const u = {
-    id: row.id,
-    username: row.username ?? undefined,
-    firstName: row.first_name ?? undefined,
-    lastName: row.last_name ?? undefined,
-    bio: row.bio ?? undefined,
-    city: row.city ?? undefined,
-    country: row.country ?? undefined,
-    avatarUrl: row.avatar_media_id ? `/omnix/media/${row.avatar_media_id}` : null,
-    coverUrl: row.cover_media_id ? `/omnix/media/${row.cover_media_id}` : null,
-  };
-  if (privateView) {
-    u.email = row.email;
-    u.phone = row.phone ?? undefined;
-    u.createdAt = row.created_at;
-  }
-  return u;
-}
 
 /**
  * Service de comptes. `db` : objet `{ query(text, params) -> { rows } }` (pg ou PGlite).
@@ -164,14 +117,14 @@ function toUser(row, { privateView = false } = {}) {
 export function createAccountsService(db, { secret = secretFromEnv, now = () => Date.now() } = {}) {
   let migrating = null;
   const migrate = () => (migrating ??= (async () => {
-    for (const statement of SCHEMA_STATEMENTS) await db.query(statement);
+    for (const statement of ALL_SCHEMA) await db.query(statement);
     return true;
   })().catch((e) => { migrating = null; throw e; }));
 
   const q = async (text, params) => { await migrate(); return db.query(text, params); };
 
   async function loadAccount(id) {
-    const { rows } = await q('SELECT * FROM omnix_accounts WHERE id = $1', [id]);
+    const { rows } = await q(`${ACCOUNT_SELECT} WHERE a.id = $1`, [id]);
     return rows[0] || null;
   }
 
@@ -257,10 +210,15 @@ export function createAccountsService(db, { secret = secretFromEnv, now = () => 
     return toUser(row, { privateView: true });
   }
 
-  async function publicUser(id) {
+  async function publicUser(id, viewerId = null) {
     const row = await loadAccount(id);
     if (!row) throw new ApiError(404, 'Utilisateur introuvable');
-    return toUser(row);
+    const user = toUser(row);
+    if (viewerId && viewerId !== id) {
+      const { rows } = await q('SELECT 1 FROM omnix_follows WHERE follower_id = $1 AND followee_id = $2', [viewerId, id]);
+      user.followedByMe = rows.length > 0;
+    }
+    return user;
   }
 
   async function updateMe(uid, body = {}) {
@@ -289,13 +247,19 @@ export function createAccountsService(db, { secret = secretFromEnv, now = () => 
     return me(uid);
   }
 
-  async function setMedia(uid, kind, file) {
+  /** Valide une image (taille, signature) et la stocke ; renvoie l'identifiant du média. */
+  async function saveImage(uid, file) {
     if (!file || !file.buffer?.length) throw new ApiError(400, 'Fichier image requis');
     if (file.buffer.length > MEDIA_MAX_BYTES) throw new ApiError(413, 'Image trop volumineuse (3,5 Mo maximum)');
     const mime = sniffImage(file.buffer);
     if (!mime) throw new ApiError(400, 'Format non pris en charge : JPG, PNG ou WebP');
     const id = newId('m');
     await q('INSERT INTO omnix_media (id, owner_id, mime, data) VALUES ($1, $2, $3, $4)', [id, uid, mime, file.buffer]);
+    return id;
+  }
+
+  async function setMedia(uid, kind, file) {
+    const id = await saveImage(uid, file);
     const column = kind === 'avatar' ? 'avatar_media_id' : 'cover_media_id';
     const previous = await loadAccount(uid);
     await q(`UPDATE omnix_accounts SET ${column} = $2, updated_at = now() WHERE id = $1`, [uid, id]);
@@ -311,7 +275,7 @@ export function createAccountsService(db, { secret = secretFromEnv, now = () => 
     return { __raw: true, contentType: row.mime, body: Buffer.from(row.data), cacheControl: 'public, max-age=31536000, immutable' };
   }
 
-  return { migrate, register, login, refresh, logout, authenticate, me, publicUser, updateMe, setMedia, getMedia };
+  return { db, migrate, q, register, login, refresh, logout, authenticate, me, publicUser, updateMe, saveImage, setMedia, getMedia };
 }
 
 // --- Routeur HTTP (appelé par server/router.mjs quand OMNIX_AUTH=local) ---
@@ -361,7 +325,7 @@ export async function authRoute(method, path, ctx, service) {
   }
 
   const user = sub.match(/^\/users\/([A-Za-z0-9_-]{1,80})$/);
-  if (user && method === 'GET' && user[1] !== 'me') return svc.publicUser(user[1]);
+  if (user && method === 'GET' && user[1] !== 'me') return svc.publicUser(user[1], ctx.uid ?? null);
 
   const media = sub.match(/^\/media\/([A-Za-z0-9_-]{1,80})$/);
   if (media && method === 'GET') return svc.getMedia(media[1]);

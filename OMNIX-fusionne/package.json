@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "omnix-api": "node server/api.mjs",
-    "test:server": "node --test server/accounts.test.mjs"
+    "test:server": "node --test server/accounts.test.mjs server/social.test.mjs"
   },
   "dependencies": {
     "firebase": "^10.14.1",

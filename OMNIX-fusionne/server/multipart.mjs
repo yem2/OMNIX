@@ -1,13 +1,13 @@
 // OMNIX — lecture minimale d'un corps multipart/form-data (sans dépendance).
-// Renvoie les champs texte et le premier fichier rencontré (quel que soit le nom du champ).
+// Renvoie les champs texte, le premier fichier (`file`) et tous les fichiers (`files`, avec leur champ).
 export function parseMultipart(buf, contentType) {
   const m = contentType?.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
-  if (!m) return { fields: {}, file: null };
+  if (!m) return { fields: {}, file: null, files: [] };
   const b = '--' + (m[1] || m[2]).trim();
   const bbuf = Buffer.from(b);
   const parts = [];
   let start = buf.indexOf(bbuf);
-  if (start < 0) return { fields: {}, file: null };
+  if (start < 0) return { fields: {}, file: null, files: [] };
   start += bbuf.length;
   while (true) {
     const end = buf.indexOf(bbuf, start);
@@ -18,7 +18,7 @@ export function parseMultipart(buf, contentType) {
     if (p.length) parts.push(p);
     start = end + bbuf.length;
   }
-  let file = null; const fields = {};
+  let file = null; const fields = {}; const files = [];
   for (const part of parts) {
     const he = part.indexOf('\r\n\r\n'); if (he < 0) continue;
     const header = part.slice(0, he).toString('utf8');
@@ -27,8 +27,12 @@ export function parseMultipart(buf, contentType) {
     const fileM = header.match(/filename="([^"]*)"/i);
     const ctM = header.match(/Content-Type:\s*([^\r\n]+)/i);
     if (!nameM) continue;
-    if (fileM && fileM[1]) { if (!file) file = { name: fileM[1], mime: ctM ? ctM[1].trim() : 'application/octet-stream', buffer: body }; }
+    if (fileM && fileM[1]) {
+      const f = { field: nameM[1], name: fileM[1], mime: ctM ? ctM[1].trim() : 'application/octet-stream', buffer: body };
+      files.push(f);
+      if (!file) file = f;
+    }
     else fields[nameM[1]] = body.toString('utf8');
   }
-  return { fields, file };
+  return { fields, file, files };
 }
