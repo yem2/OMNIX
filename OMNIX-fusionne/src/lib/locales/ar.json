@@ -1,0 +1,8 @@
+{
+  "nav.feed": "الرئيسية", "nav.reels": "ريلز", "nav.messages": "الرسائل", "nav.notifications": "الإشعارات",
+  "nav.iptv": "التلفاز", "nav.more": "المزيد", "nav.create": "إنشاء",
+  "auth.login": "تسجيل الدخول", "auth.register": "إنشاء حساب", "auth.logout": "تسجيل الخروج",
+  "realtime.connecting": "جارٍ الاتصال…", "realtime.live": "مباشر", "realtime.offline": "غير متصل",
+  "notif.enable": "تفعيل الإشعارات", "notif.denied": "تم حظر الإشعارات من المتصفح",
+  "calls.incoming": "مكالمة واردة من {name}", "calls.accept": "رد", "calls.decline": "رفض", "calls.unsupported": "المكالمات غير متاحة في هذا المتصفح"
+}
