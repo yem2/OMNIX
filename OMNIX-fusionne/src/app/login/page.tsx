@@ -3,6 +3,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import AuthLanding from '@/components/auth/AuthLanding';
+import styles from './login.module.css';
 
 export default function Login() {
   const { login, mfa } = useAuth(); const router = useRouter();
@@ -18,6 +20,9 @@ export default function Login() {
     setBusy(false);
   };
   return (
+    <div className={styles.authPage}>
+    <AuthLanding />
+    <section style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px' }}>
     <form className="login" onSubmit={submit}>
       <img src="/logo.svg" alt="OMNIX" />
       {mfaToken ? (
@@ -30,5 +35,7 @@ export default function Login() {
       <button className="btn" disabled={busy}>{busy ? '…' : mfaToken ? 'Valider' : 'Se connecter'}</button>
       {!mfaToken && <p className="muted" style={{ padding: 0 }}><Link href="/forgot">Mot de passe oublié ?</Link> · <Link href="/register">Créer un compte</Link></p>}
     </form>
+    </section>
+    </div>
   );
 }
